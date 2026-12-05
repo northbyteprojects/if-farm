@@ -3,66 +3,52 @@
 Small scripts that check, in a creative world, the things the plan relies on but the mod code can't settle
 (PLAN.md, section 15). They run under OpenOS, unlike the final system: they're throwaway checks.
 
-Every script prints to the screen and saves the same text in `/home/logs/<test>.txt` on the machine that ran it. In a
-single-player world those files are on your PC at:
+**To set everything up and run them, follow [SETUP.md](SETUP.md) from the top.**
 
-```
-.minecraft/saves/<world name>/opencomputers/<disk address>/home/logs/
-```
+## The scripts
 
-So you don't need to copy anything off the screen: tell me the world name and I can read the logs from there.
+| Script | Runs on | Test |
+|---|---|---|
+| `get` | either | Downloads (or updates) all the scripts from GitHub |
+| `go` | robot | Drives the robot (`go f 3 l f 2`); never break a robot in creative mode, it drops nothing |
+| `ifmode` | robot | A robot cycling a farm's mode with a screwdriver (passed) |
+| `lp_stock` | computer | 15.1: Logistics Pipes item list, true drawer counts, seeds told apart |
+| `lp_request` | computer | 15.2: requesting items into a farm's input bus through the network |
+| `robot_nav` | robot | 15.3: navigation upgrade position, blocked moves, flight height |
+| `robot_inv` | robot | 15.4 and 15.6: tool wear, IC2 charge, toolbox contents (its NBT); `watch` mode for charging |
+| `robot_maint` | robot | 15.5: fixing a maintenance hatch with the toolbox, then duct tape |
+| `transposer` | computer | 15.7 and 15.12: input bus, input hatch fluid, supply chest |
+| `net_fetch` | computer | 15.8: downloading from GitHub (run it on the server too) |
+| `redstone_watch` | computer | 15.11: the wireless maintenance signal reaching the computer |
+| `setgist` | either | Optional: turns on log uploads (below) |
 
-## Getting the scripts
+`tlib.lua` holds the shared code: logging, safe calls, and a small gzip and NBT reader (OpenComputers gives item NBT
+gzipped, and the data card can't unpack gzip).
 
-The computer or robot needs an internet card and OpenOS. Once:
+## Logs
 
-```
-wget -f https://raw.githubusercontent.com/northbyteprojects/if-farm/main/tests/get.lua
-```
+Every test saves what it printed in `/home/logs/<test name>.txt` on the machine that ran it. In single player that is
+inside the world folder, `.minecraft/saves/<world>/opencomputers/<disk address>/home/logs/`, which I can read directly.
 
-Then `get` downloads every test, or updates them after a change. Run tests from the directory you downloaded them to
-(they load `tlib.lua` from there).
+## Optional: uploading logs to a secret gist
 
-## What to build
+Only needed once the computers run on a server, where the log files aren't on your PC. Off unless you set it up.
 
-**Main test computer** (the OpenOS computer from the mode test, extended): add an **Internet Card** and a **Redstone
-Card (Tier 2)** (or place a Redstone I/O block cabled to it). OC cable from it to: one Logistics Pipes request pipe,
-a transposer (15.7/15.12), and the Redstone I/O block if used.
+How it works: each finished test posts its log as a comment on a secret gist (a GitHub page only reachable by its
+link). Posting needs a GitHub token, which is stored on the in-game computer's disk.
 
-**Test robot**, rebuilt in the Electronics Assembler. Everything from before (creative case, CPU, memory, graphics card,
-EEPROM (Lua BIOS), the OpenOS hard disk, screen, keyboard), plus:
+What that means:
 
-- Internet Card
-- Inventory Upgrade
-- Inventory Controller Upgrade
-- Navigation Upgrade. It needs a map: make a map of the test area (right-click an empty map), then craft the
-  navigation upgrade with it (recipe in NEI). The map's area is the range it works in.
+- The token should be one that can **only** write gists (nothing else on the account).
+- Anyone who can open that in-game computer's files, or the server's admins, could read the token. With it they could
+  post or edit gists on the project account, and nothing more. You can delete the token on GitHub at any time.
+- Anyone with the gist's link can read the logs. The logs hold test output only: item names, counts, component
+  addresses.
 
-**Logistics Pipes test network:** a drawer controller with a few 2x2 drawers holding seeds of 2+ crops and more than
-64 of some item; an LP chassis on the controller with a **Provider** module and a **Polymorphic Item Sink**; a
-**request pipe** touching a farm's input bus; another request pipe cabled to the test computer; a Power Junction if
-your pipes need power.
+To turn it on:
 
-## The tests
-
-| Test | Script | Where | Setup and what to look for |
-|---|---|---|---|
-| 15.1 Stock | `lp_stock`, `lp_stock seed` | Computer | Lists the LP components and the network's items. Do counts over 64 show correctly? Do different crops' seeds show separately? |
-| 15.2 Request through the network | `lp_request id`, then `lp_request <uuid> "<item>" <n>` | Computer | First run `lp_request id` with a temporary cable on the farm's request pipe to get its UUID, remove the cable, then request items: do they arrive in the farm's input bus? |
-| 15.3 Navigation | `robot_nav`, `robot_nav f 5`, `robot_nav u 10` | Robot | Position and facing reported? Moves into a block refused cleanly? Where does flying up stop? |
-| 15.4 Toolbox charging | `robot_inv watch 300` | Robot | GregTech toolbox in the robot's inventory with a part-drained soldering iron and a charged battery inside. Does the iron's charge rise over 5 minutes? |
-| 15.5 Maintenance fix | `robot_maint toolbox`, `robot_maint tape` | Robot | Robot facing a maintenance hatch's front face. Break and replace the hatch first (a new hatch has all 6 problems). After each click, which problems are left? |
-| 15.6 Reading the toolbox | `robot_inv` | Robot | Does the log show the toolbox's contents (its NBT), with each tool? |
-| 15.7 Bus and hatch | `transposer` | Computer | Transposer touching a farm's input bus and an input hatch. Items and fluid amounts shown? |
-| 15.8 Internet | `net_fetch` | Computer, **on the server** | Does it download from GitHub there? (Also fine to try in single player.) |
-| 15.9 Power | none | Farm | Add a second HV energy hatch to a farm, load some seeds, switch to Farm mode. Does it keep running? |
-| 15.10 Charger | none | Robots | Two or more robots touching one Charger with a redstone signal: do they all charge? |
-| 15.11 Maintenance signal | `redstone_watch 300` | Computer | Wireless Maintenance Detector on a controller face other than the front; Advanced Redstone Receiver on the same frequency next to the Redstone I/O or card. Start the script, then break and replace the farm's maintenance hatch. Does a signal change appear? |
-| 15.12 Supply chest | `transposer` | Computer | Transposer touching a chest with screwdrivers, tape and a toolbox: counted correctly? |
-
-`ifmode` (the mode-switch test) already passed.
-
-## Sending results
-
-Tell me the world name, which tests you ran and anything you saw on screen or in the game that the logs wouldn't
-show (an item arriving, a hatch's problems, a robot charging). I'll read the logs from the world save.
+1. On github.com, signed in as the project account: Settings, Developer settings, Personal access tokens, Tokens
+   (classic), Generate new token (classic). Name it, pick an expiry, tick **only** `gist`, generate it and copy it.
+2. On the in-game computer or robot: `setgist`. Paste the gist id (I'll give it to you) and the token (paste with the
+   middle mouse button or Insert). It posts a test comment and says whether it worked.
+3. `setgist off` removes the saved settings again.

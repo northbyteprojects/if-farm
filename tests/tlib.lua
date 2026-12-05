@@ -15,11 +15,13 @@ local t = {}
 local fs = require("filesystem")
 local component = require("component")
 
-local logfile
+local logfile, logname, loglines
 function t.open(name)
   fs.makeDirectory("/home/logs")
   logfile = io.open("/home/logs/" .. name .. ".txt", "w")
-  t.log("== " .. name .. " (uptime " .. string.format("%.1f", require("computer").uptime()) .. " s)")
+  logname, loglines = name, {}
+  local machine = component.isAvailable("robot") and "robot" or "computer"
+  t.log("== " .. name .. " on the " .. machine .. " (uptime " .. string.format("%.1f", require("computer").uptime()) .. " s)")
 end
 function t.log(...)
   local parts = {}
@@ -27,10 +29,94 @@ function t.log(...)
   local line = table.concat(parts, " ")
   print(line)
   if logfile then logfile:write(line, "\n") logfile:flush() end
+  if loglines then loglines[#loglines + 1] = line end
 end
+
+-- ---------- log upload: each finished test is posted as a comment on a secret gist ----------
+-- /home/gist.cfg holds two lines: the gist id, then a GitHub token that can only write gists (made by setgist.lua).
+-- The internet card can't send PATCH, so a gist file can't be edited; comments are added with POST instead.
+
+local function readCfg()
+  local f = io.open("/home/gist.cfg", "r")
+  if not f then return nil end
+  local id, token = f:read("*l"), f:read("*l")
+  f:close()
+  if not id or id == "" or not token or token == "" then return nil end
+  return id, token
+end
+
+-- JSON string, ASCII only (the card writes the body in the JVM's default charset). Built byte by byte: OpenComputers
+-- runs Lua patterns on strings of 500+ bytes in a very slow engine.
+local function jsonString(s)
+  local out = {'"'}
+  for i = 1, #s do
+    local b = s:byte(i)
+    if b == 34 then out[#out + 1] = '\\"'
+    elseif b == 92 then out[#out + 1] = "\\\\"
+    elseif b == 10 then out[#out + 1] = "\\n"
+    elseif b == 9 then out[#out + 1] = "\\t"
+    elseif b < 32 then out[#out + 1] = " "
+    elseif b >= 128 then out[#out + 1] = "?"
+    else out[#out + 1] = string.char(b) end
+  end
+  out[#out + 1] = '"'
+  return table.concat(out)
+end
+
+-- POST one comment; returns true, or nil and a reason
+function t.postComment(text)
+  local id, token = readCfg()
+  if not id then return nil, "no /home/gist.cfg (run setgist)" end
+  if not component.isAvailable("internet") then return nil, "no internet card" end
+  local inet = component.internet
+  local computer = require("computer")
+  local body = "{\"body\":" .. jsonString("```\n" .. text .. "\n```") .. "}"
+  local ok, h = pcall(inet.request, "https://api.github.com/gists/" .. id .. "/comments", body, {
+    ["Authorization"] = "token " .. token, ["Accept"] = "application/vnd.github+json",
+    ["Content-Type"] = "application/json", ["User-Agent"] = "if-farm-tests"})
+  if not ok or not h then return nil, "request refused: " .. tostring(h) end
+  local deadline = computer.uptime() + 20
+  while true do
+    local cok, done, cerr = pcall(h.finishConnect)
+    if not cok then
+      local code = select(2, pcall(h.response))
+      h.close()
+      return nil, "HTTP error " .. tostring(code) .. " (" .. tostring(done) .. ")"
+    end
+    if done then break end
+    if done == nil then h.close() return nil, "connection failed: " .. tostring(cerr) end
+    if computer.uptime() > deadline then h.close() return nil, "timed out" end
+    os.sleep(0.1)
+  end
+  local code = h.response()
+  h.close()
+  if code ~= 201 then return nil, "HTTP " .. tostring(code) end
+  return true
+end
+
+-- upload the current log in pieces small enough for one comment each
+local function upload()
+  if not readCfg() or not loglines then return end
+  local pieces, cur, size = {}, {}, 0
+  for _, line in ipairs(loglines) do
+    if size + #line > 50000 and #cur > 0 then pieces[#pieces + 1] = cur cur, size = {}, 0 end
+    cur[#cur + 1] = line
+    size = size + #line + 1
+  end
+  if #cur > 0 then pieces[#pieces + 1] = cur end
+  for i, p in ipairs(pieces) do
+    local head = #pieces > 1 and ("(" .. logname .. ", part " .. i .. " of " .. #pieces .. ")\n") or ""
+    local ok, err = t.postComment(head .. table.concat(p, "\n"))
+    if not ok then print("Log upload failed: " .. tostring(err)) return end
+  end
+  print("(log uploaded)")
+end
+
 function t.close()
   if logfile then logfile:close() logfile = nil end
   print("(log saved in /home/logs)")
+  upload()
+  loglines = nil
 end
 
 function t.call(obj, m, ...)
