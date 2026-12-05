@@ -54,7 +54,13 @@ test.
   ticks in a player's inventory; robots probably don't tick it (test 15.4). The soldering iron needs over 1,000 EU and
   uses 10,000 EU per fix.
 - The **Needs Maintenance cover** gives an on/off redstone signal when the problem count passes a threshold you set. It
-  doesn't say which tools are needed. It must sit on the controller, and not on the front face.
+  doesn't say which tools are needed. It must sit on the controller, and not on the front face. It sends its signal into
+  the block next to the covered face, and on a formed farm the controller's other faces sit against casings, so no cable
+  could pick it up.
+- The **Wireless Maintenance Detector** cover (`CoverWirelessMaintenanceDetector`) does the same job but sends the
+  signal on a wireless frequency (optionally private to the player). An **Advanced Redstone Receiver** cover on any
+  GregTech block elsewhere turns that frequency back into redstone. So the detector can sit on a hidden controller face
+  (you reach covers there by sneak-right-clicking that side), and the receivers sit beside the main computer.
 
 ### Storage and counting (Storage Drawers, Logistics Pipes, AE2, OpenComputers)
 
@@ -73,7 +79,8 @@ test.
   copies every 160 ticks at 30 EU/t (40 ticks at HV) while it has enriched fertiliser (36 mB per stat point, 3,348 mB at
   31/31/31) and the catalyst.
 - Automation can only take items from a basic machine's **output** slots (`allowPullStack`). So the original seed can't
-  be pulled back out by pipes, transposers or robots. Section 9 covers what that means.
+  be pulled back out by pipes, transposers or robots. So seed making stays with you; the system tells you what to make
+  (section 9).
 
 ### Robots (OpenComputers config)
 
@@ -92,20 +99,20 @@ test.
 |---|---|---|
 | Click spot | Air block in front of the controller's front face | Where a robot stands to click |
 | Maintenance spot | Air block in front of the maintenance hatch's front face | Where a robot stands to fix |
-| Needs Maintenance cover | Any controller face except the front | Redstone signal for "needs maintenance" |
-| Bundled cable | From the cover to the main computer's redstone I/O | One colour per farm (16 per cable) |
+| Wireless Maintenance Detector | Any controller face except the front | Sends "needs maintenance" on the farm's own frequency |
+| Advanced Redstone Receiver | On a GregTech block (e.g. a machine hull) beside the main computer, one per frequency | Turns the frequency back into redstone, wired into the bundled cable (one colour per farm, 16 per cable) |
 | LP request pipe | Touching the input bus | The main computer requests seeds and blocks into the bus |
 | LP basic pipe | Touching the output bus | Products, and returned seeds and blocks, go back to storage |
 | Transposer (optional) | Touching the input bus and the input hatches | Checks the bus is empty; warns before fluids run out |
 | 2nd HV energy hatch | Anywhere a hatch is allowed | 1,320 EU/t needs more than one 2 A hatch |
 
-Wallshared pairs share one maintenance hatch, so one maintenance spot serves both farms. Each controller still gets
-its own cover and click spot.
+Wallshared pairs share one maintenance hatch, so one maintenance spot, one detector and one frequency serve both
+farms. Each controller still has its own click spot.
 
 ### Storage
 
-- About 465 drawer slots for your current 156 crops: 156 seed types, 206 different drops, 42 sub-soil blocks and 61
-  catalyst items. That's about 117 2x2 drawers, or 3 drawer controllers at 50 drawers each. Drawers have one set of
+- About 404 drawer slots for your current 156 crops: 156 seed types, 206 different drops and 42 sub-soil blocks.
+  That's about 101 2x2 drawers, so 3 drawer controllers at 50 drawers each (2 would hold 400 slots, just short). Drawers have one set of
   upgrades everywhere, including void upgrades, so one number sets capacity for all.
 - Each drawer controller gets an LP chassis with a **Provider** module (requests can take from it) and a
   **Polymorphic Item Sink** (items go back to the drawer that already holds them).
@@ -114,15 +121,19 @@ its own cover and click spot.
 ### Robot base
 
 - One Charger, with a redstone signal. Up to 5 robots charge at once; more wait their turn.
-- A supply chest: screwdrivers, duct tape, full spare toolboxes.
+- A supply chest: screwdrivers, duct tape, full spare toolboxes. A transposer touching it lets the main computer count
+  what's left. Two ways to keep it stocked, chosen in config:
+  - **Manual:** you fill it.
+  - **Logistics Pipes:** an Active Supplier pipe on the chest keeps it topped up from storage.
+
+  Either way there's a minimum per item, and an alert when the chest falls below it.
 - A "toolboxes to refill" chest for toolboxes that have lost a tool.
-- Optionally an LP Active Supplier keeps the supply chest stocked from storage.
 
 ### Main computer
 
 Tier 3 case, tier 3 CPU, 2 sticks of tier 3.5 memory, hard disk, tier 3 graphics card with a tier 3 screen (several
 blocks wide for the status screen), keyboard. Cards: internet card, wireless network card (tier 2), redstone card
-(tier 2) or a Redstone I/O block for the bundled maintenance cable, data card (tier 2: hashes for updates). An OC cable
+(tier 2) or a Redstone I/O block for the bundled cable from the maintenance receivers, data card (tier 2: hashes for updates). An OC cable
 touches one LP pipe; the program reaches every other LP pipe through it. The EEPROM holds our boot code, not Lua BIOS.
 
 ### Robots
@@ -142,8 +153,7 @@ logic.
 ```
 stock.list()                 -> { [itemKey] = count }      every item in storage, true counts
 stock.count(itemKey)         -> count
-stock.send(itemKey, n, dest) -> ok                         deliver n items to a destination (a farm's input bus,
-                                                            the Seed Generator)
+stock.send(itemKey, n, dest) -> ok                         deliver n items to a destination (a farm's input bus)
 ```
 
 `itemKey` is `registryName:meta`, plus the crop id for seeds (from the NBT), e.g. `cropsnh:genericSeed:0#cropsnh:tine`.
@@ -181,7 +191,7 @@ No OpenOS and no Lua BIOS. Everything is our own code, loaded from GitHub.
 | `robots` | Wireless protocol, robot code delivery, heartbeat |
 | `nav` | The learned obstacle map and A* routes |
 | `maint` | Reads the maintenance signals |
-| `seedgen` | Seed Generator jobs (section 9) |
+| `seeds` | Seed and sub-soil targets, the reserved seed, "make more" alerts (section 9) |
 | `ui`, `editor` | Status screen with forms; built-in text editor for the config file |
 | `update` | Pulls new code from GitHub (manifest with hashes) and sends robots theirs |
 | `log` | Ring buffer on disk, shown on the screen |
@@ -266,7 +276,8 @@ drawers) x the item's max stack size. A resource with `min = 0` never causes a p
 5. **Filling idle farms:** with no needed crops left, free farms grow the highest-priority crops whose drawers aren't
    full yet. When a drawer is full, that crop is swapped for the next. Farms with nothing to grow are unloaded and sit
    empty, using no power.
-6. A guard stops a just-started crop being swapped straight away: 2 minutes by default (set 0 to turn it off).
+6. A guard stops a just-started crop being swapped straight away: 1 minute by default. One global setting, which any
+   crop can override with its own value (0 turns it off). Maintenance never waits for the guard.
 
 Rules held at all times: one farm per crop; one set of each sub-soil block in total; a crop can only take as many seeds
 as there are free blocks.
@@ -315,7 +326,8 @@ as there are free blocks.
 
 ## 8. Maintenance in detail
 
-1. A farm's cover signal turns on. The redstone I/O reports which colour, so which farm.
+1. A farm's Wireless Maintenance Detector turns on. Its receiver beside the main computer lights its colour on the
+   bundled cable, so the program knows which hatch.
 2. A "fix maintenance" job goes into the queue at the highest priority, once per hatch (wallshared pairs share one).
 3. The robot goes to the maintenance spot and clicks with the toolbox.
 4. If the signal goes off, the job is done. If it's still on after a short wait, it clicks once with duct tape.
@@ -323,25 +335,25 @@ as there are free blocks.
 
 ---
 
-## 9. Seed making
+## 9. Seed making (by you, guided by the system)
 
-**Target:** each crop's seed stock should reach the capacity of the largest farm it can run in. When a farm's tier goes
-up, the targets go up and seed jobs start by themselves. Seed jobs run in the background at the lowest priority, so they
-never hold up a farm swap.
+The Seed Generator can't be run automatically (section 1), so seed making stays manual. The system's job is to tell
+you exactly what to make, and to keep working with what it has meanwhile.
 
-**One copy job:**
+- **Seed target per crop:** the capacity of the largest farm the crop can run in (its seed bed tier allowed). When a
+  farm's tier goes up, the targets go up.
+- **Sub-soil target:** for crops that need a block, as many blocks as that crop's seed target. Crops sharing a block
+  share one set, sized for the largest of them.
+- **The reserved seed:** the program never loads a crop's last seed into a farm. One always stays in storage for you to
+  take to the Seed Generator. Loading uses `min(seeds - 1, capacity, free blocks)`.
+- **Alerts:** "Make N more Tine seeds" and "Need N more tin blocks" appear on the screen beside the toolbox and supply
+  alerts, highest-priority crops first. They clear once storage reaches the target.
+- **Meanwhile** farms keep running with the seeds there are: a part-full farm still works, just slower. Seeds you add
+  later go in at the crop's next load.
 
-1. `send` one seed of the crop to the Seed Generator's request pipe. For catalyst crops, also send exactly N catalysts
-   for N copies.
-2. Copies go from the output slot back to storage through LP.
-3. Catalyst crops stop on their own when the catalysts run out. Crops without a catalyst need stopping: the program
-   stops sending fluid, or cuts the machine with a redstone-controlled cover, once storage shows N new seeds.
-
-**The catch:** the original seed stays in the input slot, and nothing automatic can take it out (section 1). The next
-crop's seed can't go in while it's there: the machine would keep copying the old one. See question 1 in section 16.
-
-At HV a copy takes 2 s. Filling 156 crops to 361 seeds is about 55,000 copies: about 31 hours of machine time and about
-185,000 buckets of enriched fertiliser. Partial loads mean farms work long before that's done.
+For scale: filling 156 crops to 361 seeds is about 55,000 copies. That's about 31 hours on one HV Seed Generator
+(2 s a copy) and about 185,000 buckets of enriched fertiliser. Doing the highest-priority crops first gets most of the
+benefit early.
 
 ---
 
@@ -352,10 +364,12 @@ The config is one plain text file (a Lua table) on the main computer's disk:
 ```lua
 drawerStacksPerSlot = 8 * 16,      -- one number for all drawers (base stacks x upgrade)
 pollSeconds = 10,
-guardMinutes = 2,
+guardMinutes = 1,                  -- global; a crop can set its own (0 = off)
+supplies = { mode = "manual",      -- or "lp" (Active Supplier keeps the chest stocked)
+  min = { screwdriver = 4, ductTape = 16, toolbox = 1 } },
 farms = {
   { name = "F1", tier = 3, clickSpot = {x=.., y=.., z=.., face="north"}, maintSpot = "M1",
-    inputPipe = "uuid...", maintColour = "white" },
+    inputPipe = "uuid...", maintColour = "white" },   -- maintColour: the receiver's colour on the bundled cable
   ...
 },
 robots = { "robot address...", ... },
@@ -364,6 +378,9 @@ resources = {
   ["Rose Red"]  = { min = "5%", stop = "50%", priority = 10 },
   ...
 },
+crops = {
+  ["Platina"] = { guardMinutes = 5 },   -- per-crop overrides
+},
 ```
 
 Status screen pages:
@@ -371,7 +388,7 @@ Status screen pages:
 - **Overview:** each farm (crop, mode, state, seeds loaded, time running), each robot (position, energy, current job),
   alerts.
 - **Resources:** stock against min and stop, priority. Every value can be edited in place.
-- **Seeds:** seed stock against target, sub-soil blocks free and in use.
+- **Seeds:** seed stock against target, sub-soil blocks against target, free and in use, and what to make next.
 - **Jobs:** the queue, and who has what.
 - **Setup:** add a farm, change a tier, register a robot, set spots, drawer capacity, timings.
 - **Config editor:** the whole config file as text. On save it's checked, and errors are shown by line.
@@ -383,14 +400,14 @@ Status screen pages:
 
 `tools/build_crops.py` (runs on a PC, not in game) builds `data/crops.lua` from CropsNH's data dumps and a Recipe
 Export item list. For each crop: crop id, seed item key, drops (item keys, names, max stack sizes), sub-soil options
-(item keys), Seed Generator catalysts, minimum seed bed tier. Rebuilt when the pack updates.
+(item keys), Seed Generator catalysts (shown in the "make more" alerts), minimum seed bed tier. Rebuilt when the pack updates.
 
 ---
 
 ## 12. Growing the system
 
-- **Add a farm:** build it, place its pipes and cover, then add it on the Setup page (tier, spots, request pipe,
-  maintenance colour).
+- **Add a farm:** build it, place its pipes, its Wireless Maintenance Detector (new frequency) and a receiver for that
+  frequency, then add it on the Setup page (tier, spots, request pipe, maintenance colour).
 - **Upgrade a farm's tier:** change the tier on the Setup page. Capacity, seed targets and power checks follow.
 - **Add a robot:** build it with the same EEPROM, place it near base, register it.
 - **Move to AE2:** set `storage = "ae2"` and register the export buses. Nothing else changes.
@@ -404,11 +421,11 @@ Shown on the screen and written to the log:
 - Farm stopped: no output in Farm mode for several cycles (power, water, fertiliser).
 - Fluids low in an input hatch (with a transposer).
 - Maintenance not fixed after toolbox and duct tape.
-- Toolbox missing a tool; supply chest out of screwdrivers, tape or spare toolboxes.
+- Toolbox missing a tool; supply chest below its minimum for screwdrivers, tape or spare toolboxes.
 - Robot not answering, stuck (no route), or low on energy with the Charger busy.
 - Items in the overflow chest (they need a drawer).
 - Farm took fewer seeds than its tier says (tier in config wrong?).
-- Seed Generator waiting for its old seed to be taken out (section 9).
+- Make more seeds of a crop, or get more of a sub-soil block (section 9).
 
 ---
 
@@ -421,7 +438,7 @@ Shown on the screen and written to the log:
 5. **Robots:** loader, robot program, protocol, routes, the job queue. Robots do the clicks.
 6. **Planner:** thresholds, priorities, preemption, idle filling.
 7. **Maintenance, tools and charging.**
-8. **Seed making.**
+8. **Seed and sub-soil targets** and their alerts.
 9. **Scale:** 10 farms, several robots, then the AE2 backend.
 
 Each phase ends with a test in the creative world before the next starts.
@@ -442,21 +459,21 @@ Each phase ends with a test in the creative world before the next starts.
 | 15.8 | The internet card on the server can fetch `raw.githubusercontent.com` | Updates from GitHub |
 | 15.9 | A farm with two HV energy hatches runs in Farm mode without power loss | Power |
 | 15.10 | Several robots charging at one Charger | Base layout |
+| 15.11 | A Wireless Maintenance Detector on a hidden controller face, and an Advanced Redstone Receiver on its frequency, light a bundled cable colour the main computer reads | Maintenance detection |
+| 15.12 | A transposer counts the supply chest | Supply alerts |
 
 I'll write a small script for each, like `tests/ifmode.lua`.
 
 ---
 
-## 16. Open questions
+## 16. Decisions
 
-1. **Seed Generator's leftover seed.** Options:
-   - (a) Semi-automatic: the program does everything else, and the screen asks you to take the old seed out when a
-     job ends (one click in the GUI per crop).
-   - (b) A robot breaks the Seed Generator with a wrench, picks up what drops, and puts it back. Needs a test, and
-     loses the fluid in its tank each time.
-   - (c) Later, the Crop Synthesizer (EV and up, runs on UU-Matter) as the seed source instead.
-2. **Cover faces.** Covers can't go on a controller's front, and the robot clicks the front. Does each controller have
-   another face you can reach, for the Needs Maintenance cover?
-3. **Supply chest.** Should an LP Active Supplier keep the base chest stocked from storage, or will you fill it by
-   hand?
-4. **The 2-minute guard** against swapping a crop straight after it starts: keep it, change it, or turn it off?
+1. **Seed making** is manual. The system alerts what to make (seeds and sub-soil blocks), keeps one seed of each crop
+   in storage for you, and uses the rest meanwhile (section 9).
+2. **Maintenance detection:** the robot clicks only the controller's front face. Detection uses a Wireless Maintenance
+   Detector on another controller face, read through a receiver beside the main computer (section 2).
+3. **Supply chest:** both manual and Logistics Pipes Active Supplier stocking are supported, chosen in config, with a
+   low-stock alert either way.
+4. **Swap guard:** 1 minute by default, global, with per-crop overrides.
+
+No open questions. Next step: the in-game test scripts (section 15).
