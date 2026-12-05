@@ -9,5 +9,6 @@ network-booted robots.
 
 Work in progress. So far:
 
-- `tests/ifmode.lua`: checks that a robot holding a GregTech screwdriver can cycle an Industrial Farm's
-  mode (Input, Farm, Output). Runs under OpenOS on a robot facing the controller.
+- `PLAN.md`: the full design.
+- `tests/`: in-game test scripts (OpenOS) for the things the plan relies on; see `tests/README.md`.
+  `tests/ifmode.lua` (a robot cycling a farm's mode with a screwdriver) has passed.
