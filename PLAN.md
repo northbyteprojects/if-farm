@@ -519,6 +519,16 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
 - **15.3 passed** (7 Dec 2026). With a once-zoomed map, `getRange()` = 128. `getPosition()` gives map-relative block
   centres (x.5, y.5, z.5). A move into a block fails with "solid" and changes nothing. Flying stops at 8 blocks above
   the ground ("impossible move"), as `limitFlightHeight=8` says, so routes may climb at most 8 above the surface below.
+- **15.4 passed** (7 Dec 2026). The toolbox charges its soldering iron inside a robot, about 20 times faster than in
+  a player's inventory: `ItemGTToolbox.onUpdate` charges when `player.ticksExisted % 20 == 0`, and the robot's fake
+  player never counts ticks, so it charges every tick. Energy only moves battery -> iron and stops when the iron is
+  full (iron 100,000/100,000, battery steady at 17,280 over the watch). The robot's charger doesn't charge carried
+  items, so the toolbox battery is what runs down (10,000 EU per soldering fix): alert when it gets low.
+- **15.6 passed** (7 Dec 2026). `inventory_controller.getStackInInternalSlot` gives the toolbox's NBT
+  (`gt5u.toolbox:Contents`, `Size` 14): each tool's slot, item id and `Damage` (the tool type: GT metatool meta), its
+  `GT.ToolStats` (materials, `MaxDamage`, wear once used) and charge; solder count; the battery's `GT.ItemCharge`. OC
+  also reports the toolbox's own `charge`/`maxCharge` as its battery's charge, so battery level needs no NBT parsing.
+  Toolbox slots seen: 0, 1, 2, 3 tools, 4 solder, 7 battery, 8, 9 tools, 10 soldering iron.
 
 ---
 
