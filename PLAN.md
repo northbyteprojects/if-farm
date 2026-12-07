@@ -477,6 +477,11 @@ I'll write a small script for each, like `tests/ifmode.lua`.
 - **15.2 passed** (7 Dec 2026). `makeRequest(item, amount)` on the farm's cabled request pipe delivered 8 seeds into
   the input bus and returned `"DONE"` plus the list of requested resources. The amount must be a Lua float (`n * 1.0`):
   Lua 5.3 passes whole numbers to Java as Long, and Logistics Pipes only has a Double overload.
+- **15.7 and 15.12 passed** (7 Dec 2026). One transposer read the input bus (17 slots, 5 seeds), an input hatch's
+  tank (fluid name, amount, capacity) and a chest (every stack with its count). Item and tank reads work from any face
+  (OC reads the inventory directly; GT's `getTankInfo` ignores the side), but items only go into a bus through its
+  front face, which the request pipe needs. So a farm's input bus wants two outside faces (an edge spot): pipe on the
+  front, transposer on a side.
 
 ---
 
