@@ -125,13 +125,16 @@ farms. Each controller still has its own click spot.
 ### Robot base
 
 - One Charger, with a redstone signal. Up to 5 robots charge at once; more wait their turn.
-- A supply chest: screwdrivers, duct tape, full spare toolboxes. A transposer touching it lets the main computer count
+- A **toolbox charger** (GT Battery Charger): the shared pool of toolboxes. Starts with 1; put another toolbox in
+  and the system uses it too.
+- A supply chest: screwdrivers, soft mallets, duct tape. A transposer touching it lets the main computer count
   what's left. Two ways to keep it stocked, chosen in config:
   - **Manual:** you fill it.
   - **Logistics Pipes:** an Active Supplier pipe on the chest keeps it topped up from storage.
 
   Either way there's a minimum per item, and an alert when the chest falls below it.
-- A "toolboxes to refill" chest for toolboxes that have lost a tool.
+- A "toolboxes to refill" chest for toolboxes that have lost a tool (or they stay in the charger, flagged on the
+  screen, if you prefer).
 
 ### Main computer
 
@@ -294,10 +297,10 @@ as there are free blocks.
 
 | Job | Priority | What the robot does |
 |---|---|---|
-| Fix maintenance | Highest | Go to the hatch, click with the toolbox; if the signal stays on, click once with duct tape |
+| Fix maintenance | Highest | Collect a toolbox from the charger (unless carrying one), go to the hatch, click with the toolbox; if the signal stays on, click once with duct tape; soft mallet the controller if the farm is off; return the toolbox unless more maintenance is queued |
 | Farm clicks (unload, reset, start) | By the crop's priority | Go to the click spot, click |
 | Get a screwdriver | Before any click, when needed | Go to base, take one |
-| Swap toolbox | When a tool is missing | Go to base, put the toolbox in the refill chest, take a full one |
+| Return toolbox | After maintenance, or when its battery is low | Put it back in the charger (or the refill chest if a tool is missing) |
 | Restock duct tape | When low | Go to base, take tape |
 | Charge | When energy is below 30% | Go to the Charger, wait until full |
 
@@ -313,10 +316,12 @@ as there are free blocks.
 
 - **Screwdriver:** used until it breaks. Before each click the robot checks its tool slot. If it's empty, or the click
   fails, it fetches a new one from base first. No worn tools ever go back into a chest.
-- **Toolbox:** the robot reads the toolbox's NBT to see which tool slots are full. If a tool is missing, it swaps the
-  toolbox for a full spare from base. The incomplete one goes to the refill chest, and the screen shows which tool to
-  replace. Because the soldering iron probably won't recharge inside a robot (test 15.4), duct tape covers soldering
-  problems and any missing tool.
+- **Toolbox:** shared, kept in the charger. The robot reads its NBT to see which tool slots are full and how worn
+  each tool is, and the charge of its battery. A toolbox missing a tool goes to the refill chest and the screen shows
+  which tool to replace; the system picks another from the charger if there is one. Duct tape covers anything the
+  toolbox can't fix. (The iron does recharge inside a robot, test 15.4.)
+- **Soft mallet:** carried for restarting farms that switched themselves off; replaced from the supply chest when it
+  breaks, like the screwdriver.
 
 ### Getting around
 
@@ -333,8 +338,11 @@ as there are free blocks.
 1. A farm's Wireless Maintenance Detector turns on. Its receiver beside the main computer lights its colour on the
    bundled cable, so the program knows which hatch.
 2. A "fix maintenance" job goes into the queue at the highest priority, once per hatch (wallshared pairs share one).
-3. The robot goes to the maintenance spot and clicks with the toolbox.
-4. If the signal goes off, the job is done. If it's still on after a short wait, it clicks once with duct tape.
+3. The robot collects a toolbox from the charger if it isn't carrying one, goes to the maintenance spot and clicks
+   with the toolbox.
+4. It clicks once with duct tape if the toolbox couldn't fix everything (missing or flat tool), soft-mallets the
+   controller if the farm switched itself off, waits a few seconds and re-reads the signal (it's not trusted
+   mid-job). Then it returns the toolbox, unless more maintenance is queued.
 5. If it's still on after that, the farm is marked faulty and you get an alert.
 
 ---
@@ -370,7 +378,8 @@ drawerStacksPerSlot = 8 * 16,      -- one number for all drawers (base stacks x 
 pollSeconds = 10,
 guardMinutes = 1,                  -- global; a crop can set its own (0 = off)
 supplies = { mode = "manual",      -- or "lp" (Active Supplier keeps the chest stocked)
-  min = { screwdriver = 4, ductTape = 16, toolbox = 1 } },
+  min = { screwdriver = 4, softMallet = 1, ductTape = 16 } },
+toolboxCharger = { x = .., y = .., z = .., face = "up" },   -- the shared toolbox pool
 farms = {
   { name = "F1", tier = 3, clickSpot = {x=.., y=.., z=.., face="north"}, maintSpot = "M1",
     inputPipe = "uuid...", maintColour = "white" },   -- maintColour: the receiver's colour on the bundled cable
@@ -425,7 +434,7 @@ Shown on the screen and written to the log:
 - Farm stopped: no output in Farm mode for several cycles (power, water, fertiliser).
 - Fluids low in an input hatch (with a transposer).
 - Maintenance not fixed after toolbox and duct tape.
-- Toolbox missing a tool; supply chest below its minimum for screwdrivers, tape or spare toolboxes.
+- Toolbox missing a tool or a tool nearly worn out; toolbox battery not charging; supply chest below its minimum.
 - Robot not answering, stuck (no route), or low on energy with the Charger busy.
 - Items in the overflow chest (they need a drawer).
 - Farm took fewer seeds than its tier says (tier in config wrong?).
@@ -535,8 +544,12 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
 - A GT Battery Charger charges a whole toolbox (seen in game). It takes any electric item of its tier into an empty
   slot from any side and lets anything be pulled from any side, so a robot can drop a toolbox in and take it back out
   (`inventory_controller.dropIntoSlot` / `suckFromSlot`) and read its charge first (`getStackInSlot(side, slot)`), so
-  no timers are needed. Plan: two toolboxes per robot, one carried and one in the charger; swap when the carried
-  one's battery is low.
+  no timers are needed.
+- **Decision (Will):** toolboxes are a shared pool, not one per robot. They live in a charger (or several); the
+  system finds them by reading the charger's slots, so adding a toolbox to the charger is all it takes to have more.
+  A maintenance job first sends its robot to collect a toolbox (the fullest one), then to the farm; afterwards the
+  robot puts it back to charge, unless it has more maintenance queued. If every toolbox is out, maintenance jobs wait
+  for one to come back (duct tape still works meanwhile). Starts with 1 toolbox.
 - A toolbox click runs every tool slot through the hatch's normal tool check: a tool fixes its problem if it is in
   GT's list for that tool (wrench, screwdriver, soft mallet, hard hammer or jackhammer, crowbar, soldering iron) and
   can take 1 damage or 1,000 EU. So electric wrench, screwdriver and jackhammer should work (not yet tested), and the
