@@ -138,7 +138,7 @@ local function pop(h)
 end
 
 -- inside a task. Returns the cells to enter, in order, start excluded (empty list when from == to).
-function nav.route(from, to)
+local function routeImpl(from, to)
   ensure()
   from, to = nav.cell(from), nav.cell(to)
   if nav.same(from, to) then return {} end
@@ -185,6 +185,13 @@ function nav.route(from, to)
     end
   end
   return nil, "no route (search space exhausted)"
+end
+
+-- timed by the perf module when it is there (the real time includes the turns other tasks get at each rt.yield)
+function nav.route(from, to)
+  local ok, perf = pcall(require, "perf")
+  if ok and type(perf) == "table" and perf.time then return perf.time("nav.route", routeImpl, from, to) end
+  return routeImpl(from, to)
 end
 
 return nav

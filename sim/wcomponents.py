@@ -139,27 +139,43 @@ class LogisticsPipe(Component):
         self.world, self.pipe = world, pipe
         self.idents = world.lp_idents      # shared: an identifier from one pipe works on every pipe
 
-    def _ident_obj(self, idn, tmpl):
-        m = self.machine
-        key = self.world.lp_key(idn)
-        nbt = tmpl.nbt
+    @staticmethod
+    def _tagtype(v):
+        if isinstance(v, bool): return "NBTTagByte"
+        if isinstance(v, int): return "NBTTagInt"
+        if isinstance(v, float): return "NBTTagDouble"
+        if isinstance(v, dict): return "NBTTagCompound"
+        return "NBTTagString"
 
-        def tagtype(v):
-            if isinstance(v, bool): return "NBTTagByte"
-            if isinstance(v, int): return "NBTTagInt"
-            if isinstance(v, float): return "NBTTagDouble"
-            if isinstance(v, dict): return "NBTTagCompound"
-            return "NBTTagString"
+    def _conv(self, v):
+        if isinstance(v, dict): return {"type": "NBTTagCompound", "value": {k: self._conv(x) for k, x in v.items()}}
+        return {"type": self._tagtype(v), "value": v}
 
-        def conv(v):
-            if isinstance(v, dict): return {"type": "NBTTagCompound", "value": {k: conv(x) for k, x in v.items()}}
-            return {"type": tagtype(v), "value": v}
+    def _factories(self):
+        """Light proxy objects for ItemIdentifier and the (identifier, count) pairs, one set per Lua state (they
+        behave like OC's wrapped Java values: a small table, methods made on access)."""
+        m, world = self.machine, self.world
+        if getattr(self, "_fact_for", None) is not m.L:
+            tm = world.__dict__.setdefault("lp_tmpls", {})
 
-        return m.lua_obj({
-            "getName": lambda *_: tmpl.label, "getIdName": lambda *_: tmpl.name, "getData": lambda *_: tmpl.damage,
-            "hasTagCompound": lambda *_: bool(nbt),
-            "getTagCompound": lambda *_: conv(nbt) if nbt else None,
-            "_k": key})
+            def ident(t, name, *_):
+                tmpl = tm[b(t[b"_k"]).decode()]
+                if name == "getName": return tmpl.label
+                if name == "getIdName": return tmpl.name
+                if name == "getData": return tmpl.damage
+                if name == "hasTagCompound": return bool(tmpl.nbt)
+                if name == "getTagCompound": return self._conv(tmpl.nbt) if tmpl.nbt else None
+                raise OCError("no method " + name)
+
+            mk_ident = m.proxy_factory(["getName", "getIdName", "getData", "hasTagCompound", "getTagCompound"], ident)
+
+            def pair(t, name, *_):
+                if name == "getValue1": return mk_ident({"_k": b(t[b"_k"])})
+                return t[b"_n"]
+
+            self._fact = (mk_ident, m.proxy_factory(["getValue1", "getValue2"], pair))
+            self._fact_for = m.L
+        return self._fact
 
     def m_getPipe(self):
         m, pipe, world = self.machine, self.pipe, self.world
@@ -167,9 +183,12 @@ class LogisticsPipe(Component):
         if pipe.request:
             def available(*_):
                 out = []
+                _, mk_pair = self._factories()
+                tm = world.lp_tmpls
                 for idn, tmpl, cnt in sorted(world.storage.listing(), key=lambda e: (e[1].label, e[1].key())):
-                    ident = self._ident_obj(idn, tmpl)
-                    out.append(m.lua_obj({"getValue1": (lambda i=ident: i), "getValue2": (lambda c=cnt: c)}))
+                    k = world.lp_key(idn)
+                    tm[k] = tmpl
+                    out.append(mk_pair({"_k": k, "_n": cnt}))
                 return out
 
             def _ident_of(item):

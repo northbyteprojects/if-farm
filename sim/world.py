@@ -714,7 +714,7 @@ class RobotBody:
         d = rel_to_abs(self.facing, side)
         tgt = add(self.pos, d)
         if w.solid(tgt): return (None, b"solid")
-        if w.robot_at(tgt) is not None: return (None, b"blocked")
+        if w.robot_collide and w.robot_at(tgt) is not None: return (None, b"blocked")
         if d != 0 and not w.flight_ok(tgt): return (None, b"impossible move")
         if not self.spend(self.MOVE_COST): return (None, b"not enough energy")
         self.pos = tgt
@@ -780,6 +780,7 @@ class World:
         self._sig_pending = False
         self._drain_pending = set()
         self.flight_limit = 8
+        self.robot_collide = True        # False: robots pass through each other (only for memory tests)
         sim.at(0, self._tick_robots)
 
     # ---- grid

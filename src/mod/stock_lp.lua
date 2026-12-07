@@ -20,6 +20,24 @@ local hooked = false
 
 local SEED = "cropsnh:genericSeed"
 
+-- Only seeds and sub-soil blocks are ever sent, so only their identifier objects are kept between polls. Every
+-- object OC hands back carries a small table per method (about 15 for an identifier), so keeping all ~400 would hold
+-- several hundred KB for nothing.
+local sendable
+local function isSendable(key)
+  if key:sub(1, #SEED) == SEED then return true end
+  if not sendable then
+    sendable = {}
+    local ok, crops = pcall(require, "crops")
+    if ok and crops and crops.all then
+      for _, c in pairs(crops.all()) do
+        for _, k in ipairs(c.soil or {}) do sendable[k] = true end
+      end
+    end
+  end
+  return sendable[key] == true
+end
+
 -- obj.name(...) first (how OC wraps returned objects); obj.name(obj, ...) if that raises.
 local function call(obj, name, ...)
   local okIdx, f = pcall(function() return obj[name] end)
@@ -138,12 +156,13 @@ function lp.poll()
           if key then
             n = math.tointeger(n) or n
             counts[key] = (counts[key] or 0) + n
-            if not best[key] or n > best[key].n then best[key] = { obj = it, n = n } end
+            if isSendable(key) and (not best[key] or n > best[key].n) then best[key] = { obj = it, n = n } end
           end
         end
         seen = seen + 1
         if seen % 100 == 0 then rt.yield() end
       end
+      list = nil
       items = {}
       for key, b in pairs(best) do items[key] = b.obj end
       preferred = p.addr

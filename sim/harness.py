@@ -73,14 +73,15 @@ class Rig:
         return m
 
     def add_main(self, name="main", eeprom="eeprom/main.lua", eeprom_code=None, preinstall=False, config=None,
-                 files=None, internet=True, redstone=True, screen=(160, 50), hdd=True, start=True):
+                 files=None, internet=True, redstone=True, screen=(160, 50), hdd=True, start=True, ram=None,
+                 profile=False, hdd_bytes=4 * 1024 * 1024):
         """The main computer: gpu, screen, keyboard, hard disk, internet card, wireless card, redstone card.
         preinstall=True copies src/ and data/ from the repo to /ifarm/ (what the installer would download)."""
         code = eeprom_code if eeprom_code is not None else self.eeprom_code(eeprom)
-        m = self._base(name, code)
+        m = self._base(name, code, ram=ram, profile=profile)
         m.is_main = True
         if hdd:
-            m.hdd = m.add(C.Filesystem(label=None, capacity=4 * 1024 * 1024))
+            m.hdd = m.add(C.Filesystem(label=None, capacity=hdd_bytes))
         m.screen = m.add(C.Screen(*screen))
         m.gpu = m.add(C.Gpu(*screen))
         m.keyboard = m.add(C.Keyboard())
@@ -105,10 +106,10 @@ class Rig:
             fs.put("/ifarm/config.lua", self.read("config.example.lua"))
         if self.have("manifest.txt"): fs.put("/ifarm/version.txt", b"sim")
 
-    def add_robot(self, name, pos, facing="north", eeprom="eeprom/robot.lua", eeprom_code=None, start=True, **body_kw):
+    def add_robot(self, name, pos, facing="north", eeprom="eeprom/robot.lua", eeprom_code=None, start=True, ram=None, profile=False, **body_kw):
         code = eeprom_code if eeprom_code is not None else self.eeprom_code(eeprom)
         body = self.world.add_robot(name, pos, facing, **body_kw)
-        m = self._base(name, code, energy=body.energy_pair)
+        m = self._base(name, code, energy=body.energy_pair, ram=ram, profile=profile)
         m.is_robot = True
         m.body = body
         body.machine = m

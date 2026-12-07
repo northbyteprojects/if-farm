@@ -248,6 +248,29 @@ log.clear(id)
 log.alerts() -> list of { id, level = "info"|"warn"|"error", text, since }
 ```
 
+## Perf (`perf` module)
+
+Started by main right after the store (`perf.start()`), so it sees everything. `rt` itself keeps two small tables that
+cost a few numbers per resume: `rt.stats[taskName] = { n, cpu, real, maxcpu, maxreal, wmax }` (CPU time from
+`os.clock`, real time from `computer.uptime`; timer tasks are named by the optional last argument of `rt.every` /
+`rt.after`, else "every" / "after") and `rt.late = { n, tot, max, smax, wmax }` (how late timers and sleeping tasks
+ran against their due time).
+
+```lua
+perf.time(name, fn, ...)   -- fn(...), results unchanged (nils kept); keeps count/total/max real time and CPU per name
+perf.mark(name, seconds)   -- the same for a time measured elsewhere
+perf.summary() -> table    -- free, total, min, gc, components, worstTask, worstMs, pollAvg/pollMax, lagMax, calls, robots
+```
+
+Used around `stock.poll`, `farms.tick`, `planner.pass` (main.lua), `nav.route` (nav.lua) and the UI redraw. perf also
+replaces `component.invoke` with a wrapper that counts calls per component type and method and takes the real-time delta
+(`component.proxy` too, only if proxy methods do not go through `component.invoke`; `fs.lua` looks `component.invoke` up
+at call time for this reason). Every 10 s it samples memory, energy and the component list; every minute it runs a full
+garbage collection and appends a line to `/ifarm/perf.log` (columns in INSTALL.md, "Performance log"). Alerts
+`perf:memory` (free below 15% of total, cleared at 20%) and `perf:lag` (timers over 2 s late in three samples in a row).
+Robots add `free`, `total` and `minFree` (bytes) to their status message; `robots.get` returns them as `free`, `total`,
+`minFree`. Everything in perf is pcall-guarded: a perf failure never reaches the caller.
+
 ## Stock (`stock` facade, `stock_lp`, `stock_ae2`)
 
 ```lua
@@ -434,7 +457,7 @@ Setup page has "restart all robots" (sends `t = "reboot"`; the agent calls `comp
 
 ## Main (`src/main.lua`)
 
-Order: log, store, config (on failure: start the UI in config-editor-only mode showing the errors), crops, stock,
+Order: log, store, perf, config (on failure: start the UI in config-editor-only mode showing the errors), crops, stock,
 farms, seeds, nav, robots, jobs, maint, planner, ui. Tasks: `stock` (poll every `pollSeconds`), `farms` (tick every
 2 s), `planner` (after `stock_updated`, at most every 5 s), `jobs` (dispatcher), `robots` (modem listener, status),
 `maint` (signals), `ui` (redraw + input), store autosave.

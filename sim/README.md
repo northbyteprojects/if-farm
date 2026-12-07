@@ -74,3 +74,22 @@ These are guesses where the repo had no in-game log. Each is a one-line change.
 - A flight move needs a solid block within 8 cells below the target cell (`World.flight_ok`).
 - Modem packet size counts 4 per nil/boolean, 8 per number, the byte length per string.
 - `robot.use` returns `false, "air"` when no block is there and `false, <reason>` when the face is refused.
+
+## Memory limits and the hardware report
+
+`Machine(ram=bytes)` (`rig.add_main(ram=...)`, `rig.add_robot(ram=...)`) limits the Lua state like OC does: the program gets
+`ceil(stickBytes * 1.8)` real bytes on top of the bootstrap (our stand-in for machine.lua, not charged to the sticks; OC jar:
+`NativeLuaArchitecture`). The limit is checked in the instruction-count hook (every 1000 instructions, full GC first), so going
+over raises `not enough memory` inside whatever code allocates: a task's `pcall` catches it (logged), otherwise the machine
+crashes. `computer.totalMemory()` = stickBytes, `freeMemory()` = real free / 1.8 (the apparent figures the game shows). With
+no `ram` the machine is unlimited and reports 4 MB as before. Per machine: `peak_used` (sampled at every pullSignal, garbage
+included), `peak_live` (after a full GC, every 30 s), `calls` / `objcalls` (component calls, and calls on returned Logistics
+Pipes objects), `indirect_calls`, `lua_time`.
+
+`rigs.big_rig(...)`: 10 farms in 5 wallshared pairs, 3 robots, ~400 stored items, 60 resources, the real `data/crops.lua`,
+a transposer on every input bus (29 components on the main computer). Robots pass through each other there
+(`world.robot_collide = False`): with collisions the three robots deadlock on the shared base/charger/supply spots.
+
+```
+python sim/hardware.py [--hours 3] [--jobs N] [--scan]     the table in sim/hardware_report.md (--scan adds finer sizes)
+```

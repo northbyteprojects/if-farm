@@ -15,13 +15,13 @@ two minutes at the start, to write ("flash") the if-farm chips.
 | Part | Notes |
 |---|---|
 | Computer Case (Tier 3) | 3 card slots, 2 memory, 2 hard disks, 1 floppy |
-| Central Processing Unit (Tier 3) | Supports 16 components (enough for about 2-3 farms; see "Growing past 3 farms") |
-| 2 x Memory (Tier 3.5) | The top bar shows free memory; you can try less later |
-| Hard Disk Drive (Tier 1) | if-farm installs itself onto it |
+| Central Processing Unit (Tier 3) | Supports 16 components (enough for about 2-3 farms; see "Growing past 3 farms"). 2 farms with transposers use about 12-13, so a Tier 2 CPU (12) is right at the edge |
+| Memory: 2 x Tier 3.5 to start | Simulated minimum: 1 x Tier 3 (768 KB) for 2-3 farms; 1 x Tier 3.5 or 2 x Tier 2.5 (1024 KB) for 10 farms. See "Trying lower tiers" |
+| Hard Disk Drive (Tier 1) | if-farm installs itself onto it (about 0.5 MB used with 10 farms) |
 | Graphics Card (Tier 3) | |
 | Internet Card | Downloads if-farm from GitHub |
 | Wireless Network Card (Tier 2) | Talks to the robots (range 400 blocks) |
-| Screen (Tier 3), at least 2 x 2 blocks; Keyboard | Tier 2 screen works too (80 x 25) |
+| Screen (Tier 3), at least 2 x 2 blocks; Keyboard | A Tier 2 graphics card and screen (80 x 25) is the practical minimum; Tier 1 (50 x 16) works but cuts columns off |
 | Redstone I/O block | Reads the maintenance and "switched off" signals (the case has no free card slot for a redstone card) |
 | Power: Power Converter + Capacitors, as in the tests | |
 | 2 x EEPROM (blank) + OpenOS floppy, Lua BIOS EEPROM | Only for flashing at the start; plus one blank EEPROM per robot |
@@ -34,7 +34,7 @@ Built in the Electronics Assembler:
 |---|---|
 | Computer Case (Tier 2) | The smallest that holds the parts below |
 | Central Processing Unit (Tier 1) | |
-| 1 x Memory (Tier 2) | Tier 1 may be enough; untested |
+| 1 x Memory (Tier 1) | The simulator says one Tier 1 stick is plenty (the robot uses under half of it); check its "min free" on page 6 |
 | EEPROM flashed with the if-farm robot loader | See step D3 |
 | Wireless Network Card (Tier 2) | In the Tier 2 card slot |
 | Inventory Upgrade | |
@@ -235,6 +235,55 @@ uses about 8 (graphics, screen, keyboard, disk, EEPROM, internet, wireless, Reds
   some farms (loading then waits a fixed time instead of checking the bus);
 - or move to a Server Rack with a Tier 3 server: 16 components from its CPU plus 16 from each of its 3 component
   buses (64 in total).
+
+### Performance log
+
+The main computer writes `/ifarm/perf.log` (rotated at 64 KB to `perf.old.log`): a header line, a `# hardware:` line a few
+seconds after boot, then one line a minute. In single player it is in the world save, in the folder of the main
+computer's hard disk (`saves/<world>/opencomputers/<disk address>/ifarm/perf.log`); on a server you can't read it, so
+read the Performance block on page 6 instead. Every ten minutes it adds `# tasks` and `# component calls` lines.
+Columns (memory in KB, times in ms, "min" and "max" since boot or over the last minute as named):
+
+| Column | Meaning |
+| --- | --- |
+| `uptime_s` | seconds since the computer started |
+| `free_kb`, `min_free_kb`, `total_kb` | free memory now, the lowest free memory seen since boot (sampled every 10 s), installed memory |
+| `used_after_gc_kb` | memory in use right after a full garbage collection: what the program really holds |
+| `gc_kb` | the Lua collector's own count |
+| `components` | components the computer sees (a T1 CPU allows 8, T2 12, T3 16) |
+| `energy_pct` | the computer's energy buffer |
+| `worst_task`, `worst_task_ms` | the task with the longest single run of CPU time in the last minute |
+| `lag_max_ms` | the most a timer or sleeping task started after its due time in the last minute |
+| `poll_*`, `planner_*` | average and longest `stock.poll` and `planner.pass` in the last minute (real time) |
+| `calls_per_min` | component calls per minute |
+| `robot_min_free_kb` | per robot (`address start=lowest free memory`) |
+
+### Trying lower tiers
+
+What the simulator measured, running the real program (`sim/hardware_report.md` has the full tables). Treat these as
+a starting point; the in-game perf log is what counts.
+
+| Part | 2 farms (your test world) | 10 farms, 3 robots |
+|---|---|---|
+| Main computer memory | 1 x Tier 3 (768 KB) passes with ~150 KB free; 2 x Tier 2 the same | 1 x Tier 3.5 or 2 x Tier 2.5 (1024 KB); 768 KB runs out |
+| CPU | Tier 3 (about 12-13 components) | 29 components: a Tier 3 server with component buses, or share transposers |
+| Hard disk | Tier 1 | Tier 1 |
+| Graphics card + screen | Tier 2 or 3 | Tier 2 or 3 |
+| Robot memory | 1 x Tier 1 | 1 x Tier 1 |
+
+A ladder to try in the test world, one step at a time, each for at least 20 minutes of normal running (loads,
+swaps, a maintenance fix), checking page 6 and `perf.log` between steps:
+1. Main computer 2 x Tier 3.5, robot 1 x Tier 1 (the start).
+2. Main computer 1 x Tier 3.5.
+3. Main computer 1 x Tier 3.
+4. Main computer 2 x Tier 2.
+Stop at the first step where `min_free_kb` drops below about 15% of `total_kb` or the `perf:memory` alert appears,
+and go back one step. Then send me the `perf.log` files (they say which memory was in), so I can correct the
+simulator's numbers.
+
+To find out what the system needs, try cheaper parts (a lower RAM or CPU tier, fewer components), let it run for
+a while, and send me `perf.log` (and say which parts were in the computer). Page 6 shows the same numbers live, and
+raises the alerts `perf:memory` (free memory below 15%) and `perf:lag` (timers running more than 2 s late).
 
 ### Updating
 

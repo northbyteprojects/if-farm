@@ -346,13 +346,22 @@ local CLICK = { front = { 3, 2 }, up = { 1, 0 }, down = { 0, 1 } }
 local busy, curId, abortFlag, pending, last = false, nil, false, nil, nil
 local ops = {}
 
+local minFree = math.huge
+local function noteFree()
+  local f = computer.freeMemory()
+  if f < minFree then minFree = f end
+  return f
+end
+
 local function statusMsg()
+  local free = noteFree()
   local p = pos()
   local d, why = robot.durability()
   return { t = "status", energy = computer.energy(), maxEnergy = computer.maxEnergy(), pos = p,
            facing = navc and NAMES[navc.getFacing() or 0], busy = busy, id = curId,
            tool = { durability = d, why = why }, slots = robot.inventorySize(), version = VERSION,
-           lastId = last and last.id, lastOk = last and last.msg.ok }
+           lastId = last and last.id, lastOk = last and last.msg.ok,
+           free = free, total = computer.totalMemory(), minFree = minFree }
 end
 
 local function handle(name, _, from, p, _, payload)
@@ -378,6 +387,7 @@ local function handle(name, _, from, p, _, payload)
 end
 
 local function poll()
+  noteFree()
   local sig = table.pack(computer.pullSignal(0))
   if sig[1] then handle(table.unpack(sig, 1, sig.n)) end
 end

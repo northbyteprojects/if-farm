@@ -3,15 +3,13 @@ local fs = {}
 local F = {}
 F.__index = F
 
-local invoke = component.invoke
-
 function fs.new(address)
   return setmetatable({ address = address }, F)
 end
 
 -- component.invoke raises on some failures and returns nil, reason on others; fold both into nil, reason
 local function call(self, method, ...)
-  local r = table.pack(pcall(invoke, self.address, method, ...))
+  local r = table.pack(pcall(component.invoke, self.address, method, ...))
   if not r[1] then return nil, tostring(r[2]) end
   return table.unpack(r, 2, r.n)
 end

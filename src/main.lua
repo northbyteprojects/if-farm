@@ -42,7 +42,15 @@ call(store, "store", "init")
 if store then
   log.load(store.get("alerts"))
   log.onChange = function(list) store.set("alerts", list) end
-  rt.every(2, function() store.autosave() end)
+  rt.every(2, function() store.autosave() end, "store")
+end
+
+-- perf: first after the store, so it sees everything (a missing perf module costs nothing but its numbers)
+local perf = need("perf")
+call(perf, "perf", "start")
+local function timed(name, fn, ...)
+  if perf and perf.time then return perf.time(name, fn, ...) end
+  return fn(...)
 end
 
 -- 2. config; first boot copies the example
@@ -90,11 +98,11 @@ call(mods.seeds, "seeds", "init", cfg)
 local function pollSeconds() return cfg.pollSeconds or 10 end
 
 if mods.stock then
-  loop("stock", pollSeconds, function() mods.stock.poll() end)
+  loop("stock", pollSeconds, function() timed("stock.poll", mods.stock.poll) end)
 end
 
 if mods.farms then
-  loop("farms", 2, function() mods.farms.tick() end)
+  loop("farms", 2, function() timed("farms.tick", mods.farms.tick) end)
 end
 
 -- planner: after stock_updated, at most every 5 s
@@ -104,7 +112,7 @@ if mods.planner then
   loop("planner", 1, function()
     if pending and rt.now() - last >= 5 then
       pending, last = false, rt.now()
-      mods.planner.pass()
+      timed("planner.pass", mods.planner.pass)
     end
   end)
 end

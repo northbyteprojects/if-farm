@@ -113,6 +113,7 @@ local function onStatus(r, m)
   r.lastId, r.lastOk = m.lastId, m.lastOk
   r.tool, r.slots = m.tool, m.slots
   r.version = m.version or r.version
+  r.free, r.total, r.minFree = m.free, m.total, m.minFree    -- the robot's own memory, bytes (perf log, Setup page)
 end
 
 local function onMessage(_, _, from, p, _, payload)

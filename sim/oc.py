@@ -9,14 +9,17 @@ import heapq
 import math
 import os
 import random
+import time
 import uuid as _uuid
-from collections import deque
+from collections import Counter, deque
 
 import lupa
 from lupa import lua53
 
 TICK = 0.05
 BOOT_TICKS = 20
+RAM_SCALE = 1.8                  # OC's ramScaleFor64Bit: the Lua state gets stickBytes * 1.8 real bytes
+INDIRECT_OBJ = {"getAvailableItems", "makeRequest", "getItemAmount"}   # Logistics Pipes calls that take a game tick
 
 
 class OCError(Exception):
@@ -116,15 +119,24 @@ class Component:
 
 BOOTSTRAP = rb"""
 local H, mk = ...
+local rawgc = collectgarbage
+local limit             -- absolute bytes the Lua state may use (memory-limited machines); set by setlimit
 local rawload, rawpcall, rawerror = load, pcall, error
 local raw = { create = coroutine.create, resume = coroutine.resume, yield = coroutine.yield,
               status = coroutine.status, running = coroutine.running, isyieldable = coroutine.isyieldable }
 local sethook, traceback, getinfo = debug.sethook, debug.traceback, debug.getinfo
 local SYS = {}
 local budget = 0
+local COUNT = H.hookcount and H.hookcount() or 100000
+local MAXBUDGET = 300000000 // COUNT
 local function hook()
   budget = budget + 1
-  if budget > 3000 then rawerror("too long without yielding", 0) end
+  if budget > MAXBUDGET then rawerror("too long without yielding", 0) end
+  -- OC's allocator fails when the state is full after a last full collection; the error is raised in whoever allocates
+  if limit and rawgc("count") * 1024 > limit then
+    rawgc()
+    if rawgc("count") * 1024 > limit then rawerror("not enough memory", 0) end
+  end
 end
 local function sysyield(kind, a) return raw.yield(SYS, kind, a) end
 
@@ -138,7 +150,7 @@ local function resume(co, ...) return pass(co, raw.resume(co, ...)) end
 local co = {}
 function co.create(f)
   local c = raw.create(f)
-  sethook(c, hook, "", 100000)
+  sethook(c, hook, "", COUNT)
   return c
 end
 co.resume = resume
@@ -202,6 +214,7 @@ for _, k in ipairs({"uptime","address","tmpAddress","freeMemory","totalMemory","
   computer[k] = function(...) return f(...) end
 end
 env.computer = computer
+if H.cpu then env.__cpu, env.__prof = H.cpu, H.prof end    -- only in profiling runs (hardware.py)
 
 -- component
 local component = {}
@@ -278,13 +291,16 @@ local function start(code)
   end)
   return true
 end
-return step, start
+return step, start, function(n) limit = n end
 """
 
 
 class Machine:
-    def __init__(self, sim, name, energy=None):
+    def __init__(self, sim, name, energy=None, ram=None, profile=False):
         self.sim = sim
+        self.ram = ram                # memory sticks in (apparent) bytes; None = unlimited, reports 4 MB
+        self.profile = profile
+        self.reset_stats()
         self.name = name
         self.address = sim.new_uuid()
         self.components = {}          # address -> Component, in insertion order
@@ -303,8 +319,54 @@ class Machine:
         self.is_robot = False
         self.energy_fn = energy       # () -> (energy, max); None = mains powered
         self._started = False
+        self._zero = 0
+        self._cb_mark = 0.0
         self.eeprom_code_override = None
         self.on_stop = None           # callback(machine) when the machine stops running (crash/halt/shutdown)
+
+    def reset_stats(self):
+        self.calls = Counter()        # "type.method" -> component calls
+        self.objcalls = Counter()     # method of a returned object (Logistics Pipes values) -> calls
+        self.indirect_calls = 0       # calls that cost the machine a game tick (slow component calls, LP requests)
+        self.indirect_ticks = 0
+        self.peak_used = 0            # real bytes in the Lua state (garbage included), sampled at every pullSignal
+        self.peak_live = 0            # same after a full collection, sampled every live_every seconds
+        self.live_every = 30
+        self._next_live = 0
+        self.lua_time = 0.0           # seconds of Lua execution (component code excluded)
+        self.cb_time = 0.0
+        self.prof = {}                # tag -> [count, total seconds, max seconds] (profiling runs)
+        self._t0 = None
+
+    @property
+    def calls_total(self):
+        return sum(self.calls.values()) + sum(self.objcalls.values())
+
+    @property
+    def limit_real(self):
+        return int(math.ceil(self.ram * RAM_SCALE)) if self.ram else None
+
+    # ---- memory
+    def used_real(self):
+        """Real bytes the program uses in the Lua state (the bootstrap's own footprint left out)."""
+        if self.L is None: return 0
+        return int(self._cnt() * 1024) - self._zero
+
+    def total_memory(self):
+        return self.ram if self.ram else 4 * 1024 * 1024
+
+    def free_memory(self):
+        """computer.freeMemory() as OC reports it: real free bytes divided by the 1.8 scale."""
+        if not self.ram: return max(0, 4 * 1024 * 1024 - int(self._cnt() * 1024))
+        return max(0, int((self.limit_real - self.used_real()) / RAM_SCALE))
+
+    def _sample_mem(self):
+        u = self.used_real()
+        if u > self.peak_used: self.peak_used = u
+        if self.sim.seconds >= self._next_live:
+            self._next_live = self.sim.seconds + self.live_every
+            live = int(self._live() * 1024) - self._zero
+            if live > self.peak_live: self.peak_live = live
 
     # ---- components
     def add(self, comp, slot=-1):
@@ -348,13 +410,8 @@ class Machine:
         self.boot_tick = self.sim.clock
         if self.tmpfs is not None: self.tmpfs.clear()
         for c in list(self.components.values()): c.on_boot()
-        self.L = lua53.LuaRuntime(unpack_returned_tuples=True, encoding=None, register_eval=False,
-                                  register_builtins=False)
-        host = self._host()
-        self._mk = None
-        mk = self.L.eval(b"function(f) return function(...) return f(...) end end")
-        table_ = self.L.table_from({b(k): mk(v) for k, v in host.items()})
-        stepf, startf = self.L.execute(BOOTSTRAP, table_, mk)
+        self._build()
+        stepf, startf = self._stepf, self._startf
         eeprom = self.find("eeprom")
         code = self.eeprom_code_override if self.eeprom_code_override is not None else (eeprom.code if eeprom else b"")
         r = startf(code)
@@ -365,6 +422,21 @@ class Machine:
         self._step = stepf
         self.state = "running"
         self.trace("boot", "#%d" % self.boots)
+
+    def _build(self):
+        self.L = lua53.LuaRuntime(unpack_returned_tuples=True, encoding=None, register_eval=False,
+                                  register_builtins=False)
+        self._cnt = self.L.eval(b"function() return collectgarbage('count') end")
+        self._live = self.L.eval(b"function() collectgarbage() return collectgarbage('count') end")
+        host = self._host()
+        self._mk = None
+        mk = self.L.eval(b"function(f) return function(...) return f(...) end end")
+        table_ = self.L.table_from({b(k): mk(v) for k, v in host.items()})
+        self._stepf, self._startf, setlimit = self.L.execute(BOOTSTRAP, table_, mk)
+        self._next_live = 0
+        # what the bootstrap (our stand-in for machine.lua) holds is not charged to the sticks
+        self._zero = int(self._live() * 1024)
+        if self.ram: setlimit(self._zero + self.limit_real)
 
     def stop(self, reason="stopped"):
         if self.state in ("off",): return
@@ -401,6 +473,22 @@ class Machine:
 
     # ---- scheduler entry
     def step(self):
+        self._t0, cb0 = time.perf_counter(), self.cb_time
+        try:
+            self._step_inner()
+        except (lua53.LuaMemoryError, MemoryError):    # the host side ran out (not the sticks' limit)
+            self._crash("not enough memory")
+        finally:
+            self.lua_time += time.perf_counter() - self._t0 - (self.cb_time - cb0)
+            self._t0 = None
+
+    def lua_cpu(self):
+        """Seconds of Lua execution so far, for this machine only (called from Lua while a step runs)."""
+        if self._t0 is None: return self.lua_time
+        return self.lua_time + time.perf_counter() - self._t0 - (self.cb_time - self._cb_mark)
+
+    def _step_inner(self):
+        self._cb_mark = self.cb_time
         if self.state == "booting":
             if self.energy_fn and self.energy_fn()[0] <= 0:
                 self.stop("no energy at boot")
@@ -417,6 +505,7 @@ class Machine:
                 res = self._step(*[self._to_lua(x) for x in sig])
             else:
                 res = self._step()
+        if self._step is None: return          # stopped from inside a component call (robot out of energy)
         self._handle(res)
 
     def _handle(self, res):
@@ -426,6 +515,7 @@ class Machine:
         if isinstance(kind, bytes) and status == "yield": kind = s(kind)
         if status == "yield":
             if kind == "pull":
+                if self.L is not None: self._sample_mem()
                 self.wait_kind = "pull"
                 self.state = "sleeping"
                 if a is None:
@@ -479,20 +569,58 @@ class Machine:
         t = {}
         for k, v in d.items():
             if callable(v) and not isinstance(v, (dict, list)):
-                t[b(k)] = self.mkfn(self._wrapcb(v))
+                t[b(k)] = self.mkfn(self._wrapcb(v, k))
             else:
                 t[b(k)] = self._to_lua(v)
         return self.L.table_from(t)
 
-    def _wrapcb(self, f):
+    def _wrapcb(self, f, name=None):
         def cb(*a):
+            if name is not None: self._count_obj(name)
+            t = time.perf_counter()
             try:
                 r = f(*a)
             except OCError as e:
                 return (None, b(str(e)))
+            finally:
+                self.cb_time += time.perf_counter() - t
             if isinstance(r, tuple): return tuple(self._to_lua(x) for x in r)
             return self._to_lua(r)
         return cb
+
+    def _count_obj(self, name):
+        self.objcalls[name] += 1
+        if name in INDIRECT_OBJ:
+            self.indirect_calls += 1
+            self.indirect_ticks += 1
+
+    def proxy_factory(self, names, dispatch):
+        """Light Lua objects (like OC's wrapped Java values): a table of fields with one shared metatable whose
+        __index makes the method closure on access. dispatch(obj_table, name, *args) -> result (tuple = several).
+        Returns a Python callable fields_dict -> Lua object."""
+        names = {b(n) for n in names}
+
+        def has(k): return k in names
+
+        def call(t, k, *a):
+            self._count_obj(s(k))
+            t0 = time.perf_counter()
+            try:
+                r = dispatch(t, s(k), *a)
+            except OCError as e:
+                return (None, b(str(e)))
+            finally:
+                self.cb_time += time.perf_counter() - t0
+            if isinstance(r, tuple): return tuple(self._to_lua(x) for x in r)
+            return self._to_lua(r)
+
+        mk = self.L.eval(b"""function(has, call)
+          local meta = {}
+          meta.__index = function(t, k) if has(k) then return function(...) return call(t, k, ...) end end end
+          return function(fields) return setmetatable(fields, meta) end
+        end""")
+        make = mk(has, call)
+        return lambda fields: make(self.L.table_from({b(k): self._to_lua(v) for k, v in fields.items()}))
 
     # ---- host functions for the bootstrap
     def _host(self):
@@ -506,6 +634,11 @@ class Machine:
             fn = getattr(comp, "m_" + method, None)
             if fn is None: return (0, False, b"no such method")
             delay = comp.DELAYS.get(method, 0)
+            m.calls[comp.type + "." + method] += 1
+            if delay:
+                m.indirect_calls += 1
+                m.indirect_ticks += delay
+            t0 = time.perf_counter()
             try:
                 res = fn(*args)
             except OCError as e:
@@ -514,6 +647,8 @@ class Machine:
                 import traceback
                 sim.errors.append((m.name, "sim error in %s.%s: %s" % (comp.type, method, traceback.format_exc())))
                 return (delay, False, b("simulator error: %r" % (e,)))
+            finally:
+                m.cb_time += time.perf_counter() - t0
             if sim.trace_calls: sim.trace(m.name, "call", "%s.%s%r -> %r" % (comp.type, method, tuple(args), res))
             if not isinstance(res, tuple): res = (res,)
             return (delay, True) + tuple(m._to_lua(x) for x in res)
@@ -539,11 +674,9 @@ class Machine:
             m.signals.append((name,) + args)
             return True
 
-        def totalmem(): return 4 * 1024 * 1024
+        def totalmem(): return m.total_memory()
 
-        def freemem():
-            used = int(m.L.eval(b"collectgarbage('count')") * 1024)
-            return max(0, totalmem() - used)
+        def freemem(): return m.free_memory()
 
         def energy():
             return m.energy_fn()[0] if m.energy_fn else 5000.0
@@ -564,6 +697,7 @@ class Machine:
         def tmpaddr(): return m.tmpfs.address.encode() if m.tmpfs else None
 
         host = {
+            "hookcount": lambda: 1000 if m.ram else 100000,
             "invoke": invoke, "list": clist, "ctype": ctype, "cmethods": cmethods, "push": push,
             "uptime": lambda: m.uptime(),
             "epoch": lambda: 1700000000 + int(m.uptime()),
@@ -575,6 +709,15 @@ class Machine:
             "users": lambda: None, "isRobot": lambda: m.is_robot, "getArchitecture": lambda: b"Lua 5.3",
             "getDeviceInfo": lambda: m.L.table_from({}),
         }
+        if self.profile:
+            host["cpu"] = lambda: m.lua_cpu()
+
+            def prof(tag, dt):
+                e = m.prof.setdefault(s(tag), [0, 0.0, 0.0])
+                e[0] += 1
+                e[1] += dt
+                if dt > e[2]: e[2] = dt
+            host["prof"] = prof
         for k in ("len", "sub", "char", "upper", "lower", "reverse", "wlen", "wtrunc", "isWide"):
             host["u_" + k] = getattr(self, "_u_" + k)
         return host

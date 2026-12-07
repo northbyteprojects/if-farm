@@ -1027,6 +1027,21 @@ local function setupLines(w)
   for _, l in ipairs(screen.wrap("Robot positions are map coordinates (navigation upgrade), not F3 coordinates: "
       .. "save spots with a robot standing there.", math.max(20, w - 1))) do add(l, c.warn) end
   add("")
+  add("Performance (details in /ifarm/perf.log)", c.accent)
+  local okf, pf = call("perf", "summary")
+  if okf and type(pf) == "table" then
+    local function kb(b) return string.format("%d KB", (tonumber(b) or 0) // 1024) end
+    local pct = (pf.total or 0) > 0 and (pf.free * 100 // pf.total) or 0
+    add(string.format("  Memory free %s of %s (%d%%), lowest %s, GC %s", kb(pf.free), kb(pf.total), pct, kb(pf.min),
+      kb((pf.gc or 0) * 1024)), pct < 15 and c.warn or nil)
+    local n = pf.components or 0
+    add(string.format("  Components %d: %s; 16 max with a T3 CPU", n,
+      n <= 8 and "fits a T1 CPU (8)" or n <= 12 and "needs a T2 CPU or better (12)" or n <= 16 and "needs a T3 CPU (16)"
+      or "over 16, needs a component bus"), n > 12 and c.warn or nil)
+    add(string.format("  Worst task %s %.0f ms   stock poll avg %.0f ms, max %.0f ms   loop late max %.0f ms",
+      tostring(pf.worstTask), pf.worstMs or 0, pf.pollAvg or 0, pf.pollMax or 0, pf.lagMax or 0), (pf.lagMax or 0) > 2000 and c.warn or nil)
+  else add("  perf: n/a", c.dim) end
+  add("")
   add("Farms (tier, pipes and buses as the storage backend sees them)", c.accent)
   local okp, probs = call("stock", "check")
   probs = okp and list(probs) or {}
@@ -1050,7 +1065,9 @@ local function setupLines(w)
     local ok, r = call("robots", "get", a)
     r = (ok and type(r) == "table") and r or {}
     add(string.format("  %s%d %s %-5s %s", (i == S.srcRobot) and ">" or " ", i, short(a), r.online and "up" or "DOWN",
-      posText(r.pos) .. " " .. tostring(facingName(r.facing) or "")), (i == S.srcRobot) and c.ok or nil)
+      posText(r.pos) .. " " .. tostring(facingName(r.facing) or "")
+      .. (r.free and string.format("  mem %d KB free, min %d" , r.free // 1024, (r.minFree or r.free) // 1024) or "")),
+      (i == S.srcRobot) and c.ok or nil)
   end
   if #robs > 0 then
     add(string.format("  Drive robot %d (arrow keys move it, to find spots)", math.max(1, math.min(S.srcRobot, #robs))),
@@ -1319,7 +1336,10 @@ function ui.start(opts)
   local refresh = 1
   local c = cfg()
   if c and c.ui and tonumber(c.ui.refreshSeconds) then refresh = tonumber(c.ui.refreshSeconds) end
-  rt.every(refresh, function() draw() end)
+  rt.every(refresh, function()
+    local okp, perf = pcall(require, "perf")
+    if okp and type(perf) == "table" and perf.time then perf.time("ui.draw", draw) else draw() end
+  end, "ui")
   if opts.configErrors and #opts.configErrors > 0 then
     S.errMode = opts.configErrors
     openEditor(S.errMode)

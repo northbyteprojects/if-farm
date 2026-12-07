@@ -11,8 +11,15 @@ local queue = {}             -- internal events waiting for the next turn
 local nextId = 0
 local current                -- the task being resumed
 local LOADING = {}
+local clock, uptime = os.clock, computer.uptime
+-- Timing the perf module reads (a few numbers per task name, nothing allocated per resume once a name has been seen):
+--   stats[name] = { n = resumes, cpu = total CPU s (os.clock), real = total s (uptime), maxcpu, maxreal, wmax = max cpu since perf last reset it }
+--   late = { n, tot, max, smax, wmax }: how late timers and sleeping tasks were run compared with their due time
+local stats = {}
+local late = { n = 0, tot = 0, max = 0, smax = 0, wmax = 0 }
 
 rt.loaded = loaded
+rt.stats, rt.late = stats, late
 rt.root = "/ifarm/"
 
 local function newId() nextId = nextId + 1 return nextId end
@@ -86,8 +93,16 @@ end
 
 local function resume(t, ...)
   current = t
+  local c0, u0 = clock(), uptime()
   local ok, kind, a, b = coroutine.resume(t.co, ...)
+  local dc, du = clock() - c0, uptime() - u0
   current = nil
+  local e = stats[t.name]
+  if not e then e = { n = 0, cpu = 0, real = 0, maxcpu = 0, maxreal = 0, wmax = 0 } stats[t.name] = e end
+  e.n, e.cpu, e.real = e.n + 1, e.cpu + dc, e.real + du
+  if dc > e.maxcpu then e.maxcpu = dc end
+  if du > e.maxreal then e.maxreal = du end
+  if dc > e.wmax then e.wmax = dc end
   if not ok then
     t.dead = true
     report("task " .. t.name, kind, t.co)
@@ -186,14 +201,15 @@ end
 
 -- ---------- timers ----------
 
-local function addTimer(seconds, period, fn)
-  local tm = { id = newId(), at = rt.now() + seconds, period = period, fn = fn }
+local function addTimer(seconds, period, fn, name)
+  local tm = { id = newId(), at = rt.now() + seconds, period = period, fn = fn, name = name }
   timers[#timers + 1] = tm
   return tm.id
 end
 
-function rt.every(seconds, fn) return addTimer(seconds, seconds, fn) end
-function rt.after(seconds, fn) return addTimer(seconds, nil, fn) end
+-- name (optional) is what the task is called in the perf timings; default "every" / "after"
+function rt.every(seconds, fn, name) return addTimer(seconds, seconds, fn, name) end
+function rt.after(seconds, fn, name) return addTimer(seconds, nil, fn, name) end
 
 function rt.cancel(id)
   for i, tm in ipairs(timers) do
@@ -207,14 +223,19 @@ local function fireTimers(now)
     if tm.at <= now then due[#due + 1] = tm end
   end
   for _, tm in ipairs(due) do
+    local l = now - tm.at
+    late.n, late.tot = late.n + 1, late.tot + l
+    if l > late.max then late.max = l end
+    if l > late.smax then late.smax = l end
+    if l > late.wmax then late.wmax = l end
     if tm.period then
       tm.at = math.max(tm.at + tm.period, now)
       -- a run still going when the next period arrives is not stacked
       local running = tm.task and byId[tm.task] and not byId[tm.task].dead
-      if not running then tm.task = rt.spawn("every", tm.fn) end
+      if not running then tm.task = rt.spawn(tm.name or "every", tm.fn) end
     else
       rt.cancel(tm.id)
-      rt.spawn("after", tm.fn)
+      rt.spawn(tm.name or "after", tm.fn)
     end
   end
 end
@@ -246,6 +267,13 @@ function rt.run()
     for _, t in ipairs(runnable) do
       if not t.dead and t.wake <= now then
         t.wait = nil -- a waiter reaching here timed out; resume with nothing
+        if t.wake > 0 then   -- slept or timed out: how late did it get its turn
+          local l = now - t.wake
+          late.n, late.tot = late.n + 1, late.tot + l
+          if l > late.max then late.max = l end
+          if l > late.smax then late.smax = l end
+          if l > late.wmax then late.wmax = l end
+        end
         resume(t)
       end
     end
