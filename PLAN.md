@@ -362,8 +362,9 @@ as there are free blocks.
 The Seed Generator can't be run automatically (section 1), so seed making stays manual. The system's job is to tell
 you exactly what to make, and to keep working with what it has meanwhile.
 
-- **Seed target per crop:** the capacity of the largest farm the crop can run in (its seed bed tier allowed). When a
-  farm's tier goes up, the targets go up.
+- **Seed target per crop:** the capacity of the largest farm the crop can run in (its seed bed tier allowed), plus the
+  reserved seed: 362 for an HV farm, so a crop with exactly 361 asks for one more. When a farm's tier goes up, the
+  targets go up.
 - **Sub-soil target:** for crops that need a block, as many blocks as that crop's seed target. Crops sharing a block
   share one set, sized for the largest of them.
 - **The reserved seed:** the program never loads a crop's last seed into a farm. One always stays in storage for you to

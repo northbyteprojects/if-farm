@@ -99,12 +99,14 @@ local function largestCapacity(c)
   return best
 end
 
--- { [cropId] = { seeds = n, soil = n } }; soil = the shared set size for the crop's block group
+-- { [cropId] = { seeds = n, soil = n } }; soil = the shared set size for the crop's block group.
+-- seeds = the largest farm's capacity plus the reserved seed (a farm is only filled when one more stays in storage),
+-- so a crop with exactly a farm's worth asks for one more. Sub-soil blocks have no reserve.
 function M.targets()
   local t, groupMax = {}, {}
   for id, c in pairs(crops.all()) do
     local cap = largestCapacity(c)
-    t[id] = { seeds = cap, soil = 0 }
+    t[id] = { seeds = cap > 0 and cap + 1 or 0, soil = 0 }
     local g = groupKey(c)
     if g and cap > (groupMax[g] or 0) then groupMax[g] = cap end
   end

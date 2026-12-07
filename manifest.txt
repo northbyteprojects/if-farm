@@ -1,4 +1,4 @@
-version 7267269
+version fdd0617
 config.example.lua 10474
 data/crops.lua 107833
 eeprom/main.lua 4478
@@ -24,7 +24,7 @@ src/mod/nav.lua 8225
 src/mod/perf.lua 14216
 src/mod/planner.lua 15376
 src/mod/robots.lua 11380
-src/mod/seeds.lua 6523
+src/mod/seeds.lua 6756
 src/mod/stock.lua 1908
 src/mod/stock_ae2.lua 13919
 src/mod/stock_lp.lua 8781
