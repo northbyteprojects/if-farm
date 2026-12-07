@@ -548,6 +548,9 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   (`ifmode 1`, near face named): the farm switched on, and the "switched off" signal went from 15 to 0 and stayed off,
   with the maintenance signal staying off. (The earlier report of the signal coming back after a fix on a switched-off
   farm did not happen this time.)
+- **15.5 duct tape passed** (7 Dec 2026). The robot's tape click on the hatch front was accepted and used one roll
+  (16 -> 15); the hatch shows the taped texture. The farm had no problems at the time, so a roll is used even when
+  nothing needs fixing: the system only reaches for tape when the toolbox couldn't clear the signal.
 
 ### Robot clicks name the face (`li.cil.oc.server.component.Agent.use`)
 
