@@ -68,10 +68,14 @@ test.
   OpenComputers transposer can't count drawers.
 - Logistics Pipes (`StorageDrawersInventoryHandler`), ProjectRed and AE2 (Storage Drawers ships its own AE2 handler)
   all see the true counts.
-- Logistics Pipes pipes are OpenComputers components (`LogisticsTileGenericPipe` implements OC `Environment`). A
-  request pipe offers `getAvailableItems()`, `getItemAmount(item)` and `makeRequest(item, amount)`, which delivers to
-  the inventory the pipe touches. Any pipe offers `getPipeForUUID(uuid)` to reach another pipe on the network. Item
-  identifiers expose the registry name, meta and NBT (`getTagCompound`), so seeds of different crops are told apart.
+- Logistics Pipes pipes are OpenComputers components (`LogisticsTileGenericPipe` implements OC `Environment`). In
+  1.5.39 the component has a single method, `getPipe()`; the object it returns carries the commands. A request pipe
+  offers `getAvailableItems()`, `getItemAmount(item)` and `makeRequest(item, amount)`, which delivers to the inventory
+  the pipe touches. Item identifiers expose the registry name, meta and NBT (`getTagCompound`), so seeds of different
+  crops are told apart.
+- `getPipeForUUID(uuid)` (reaching another pipe through the cabled one) needs a CC Remote Control Upgrade in the
+  cabled pipe, which has no recipe in GTNH. So every farm's request pipe is cabled to the main computer with OC cable
+  (LP pipes don't carry the OC network). Each one counts against the computer's component limit.
 
 ### Seed Generator (`MTESeedGenerator`, `MTEBasicMachine`)
 
@@ -159,8 +163,8 @@ stock.send(itemKey, n, dest) -> ok                         deliver n items to a 
 `itemKey` is `registryName:meta`, plus the crop id for seeds (from the NBT), e.g. `cropsnh:genericSeed:0#cropsnh:tine`.
 
 - **Logistics Pipes backend:** `list` = `getAvailableItems()` on any request pipe, polled every 10 s by default.
-  `send` = `makeRequest` on the destination's request pipe, reached with `getPipeForUUID`. Destinations are set up once
-  on the status screen, by noting each request pipe's router UUID.
+  `send` = `makeRequest` on the destination's request pipe, which is cabled to the main computer. Destinations are set
+  up once on the status screen, by noting each request pipe's router UUID.
 - **AE2 backend (later):** a storage bus on each drawer controller (true counts through Storage Drawers' own AE2
   handler). `list` comes from the ME network, and `send` uses an export bus per destination, driven from
   OpenComputers.
@@ -450,7 +454,7 @@ Each phase ends with a test in the creative world before the next starts.
 | # | Test | Decides |
 |---|---|---|
 | 15.1 | An OC cable touching an LP pipe makes it a component; `getAvailableItems()` shows true drawer counts, and seeds of different crops as separate items | The LP backend works at all |
-| 15.2 | `makeRequest` on a farm's request pipe, reached through `getPipeForUUID`, delivers to the input bus | One cable for all pipes |
+| 15.2 | `makeRequest` on a farm's cabled request pipe delivers to the input bus | How seeds and blocks reach a farm |
 | 15.3 | A robot with a navigation upgrade reports its position; moves fail cleanly against blocks | Routing |
 | 15.4 | A GregTech toolbox in a robot's inventory: does its battery recharge a soldering iron inside? | Whether duct tape is needed for soldering |
 | 15.5 | A robot clicking a maintenance hatch's front face with a toolbox, then with duct tape, clears problems | Maintenance |

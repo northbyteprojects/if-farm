@@ -13,7 +13,7 @@ Small scripts that check, in a creative world, the things the plan relies on but
 | `go` | robot | Drives the robot (`go f 3 l f 2`); never break a robot in creative mode, it drops nothing |
 | `ifmode` | robot | A robot cycling a farm's mode with a screwdriver (passed) |
 | `lp_stock` | computer | 15.1: Logistics Pipes item list, true drawer counts, seeds told apart |
-| `lp_request` | computer | 15.2: requesting items into a farm's input bus through the network |
+| `lp_request` | computer | 15.2: requesting items into a farm's input bus through its cabled request pipe |
 | `robot_nav` | robot | 15.3: navigation upgrade position, blocked moves, flight height |
 | `robot_inv` | robot | 15.4 and 15.6: tool wear, IC2 charge, toolbox contents (its NBT); `watch` mode for charging |
 | `robot_maint` | robot | 15.5: fixing a maintenance hatch with the toolbox, then duct tape |

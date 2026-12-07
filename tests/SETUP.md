@@ -78,7 +78,6 @@ Memory (Tier 1), EEPROM (Lua BIOS).
 | Basic Logistics Pipe | 16 |
 | Request Logistics Pipe | 2 |
 | Logistics Power Junction | 1 |
-| CC Remote Control Upgrade (hidden from NEI: `/give @p LogisticsPipes:item.itemUpgrade 1 40`) | 1 |
 | Seeds of at least 2 different crops (any CropsNH seeds you have) | 16 of each |
 | Any common item (e.g. Cobblestone) | 200 |
 
@@ -243,10 +242,9 @@ The robot needs OpenOS on its own hard disk, installed using the main computer.
 6. From the chassis, lay **Basic Logistics Pipes** towards the main computer.
 7. At the end, place **Request Logistics Pipe A** so it touches an OC Cable that leads to the main computer (or touches
    the computer case directly).
-   Hold the **CC Remote Control Upgrade** and right-click Pipe A (not sneaking) to put it in. Without it, Logistics
-   Pipes won't let the computer reach other pipes through Pipe A (test 15.2).
 8. Lay more Basic Logistics Pipes from the network to **one farm's input bus**, and end with **Request Logistics Pipe
-   B** touching that input bus.
+   B** touching that input bus. Run **OC Cable** from the main computer to Pipe B as well (the pipes themselves don't
+   carry the computer's network). In the final system every farm's pipe is cabled like this.
 9. Place the **Logistics Power Junction** touching any pipe of the network, and power it from a GregTech cable. (If
    your pipes don't need power, it does no harm.)
 10. Put the farm whose input bus Pipe B touches into **Output** mode with a screwdriver, so it won't load anything
@@ -259,18 +257,16 @@ lp_stock
 lp_stock seed
 ```
 
-**Test 15.2 (request through the network):**
+**Test 15.2 (delivering into a farm's input bus):**
 
-1. Run a temporary OC Cable from the main computer to **Pipe B** (the one at the input bus).
-2. On the computer, run `lp_request id`. It lists each pipe it can see with its router UUID. Note the UUID of Pipe B
-   (it is the one that appeared after you added the temporary cable; it is also saved in the log).
-3. Remove the temporary cable, so the computer only touches Pipe A again.
-4. Run (with your UUID, and the name of one of your seeds):
+1. On the computer, run `lp_request id`. It lists each cabled pipe with its router UUID. Pipe B's UUID is the one that
+   isn't Pipe A's (to tell them apart, break the cable to Pipe B for a moment and run it again).
+2. Run (with Pipe B's UUID, and the name of one of your seeds):
    ```
    lp_request <the UUID> "Oak Bonsai Seeds" 8
    ```
-5. Look in the farm's input bus: did 8 seeds arrive?
-6. Take them back out by hand afterwards.
+3. Look in the farm's input bus: did 8 seeds arrive?
+4. Take them back out by hand afterwards.
 
 ---
 
