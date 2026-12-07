@@ -374,31 +374,39 @@ Robots can fly up to 8 blocks above the ground, so `drive u 2` lifts it to a hat
    ```
    robot_maint toolbox
    ```
-8. Open the hatch (right-click it) and note which problems are left, if any. Close it.
-9. On the robot:
-   ```
-   robot_maint tape
-   ```
-10. Open the hatch again: are all problems gone? Close it.
-11. On the robot, run `robot_inv` again (it records how much charge the electric tools and the battery used).
+   The hatch itself never shows problems, and a switched-off controller doesn't show the fix yet, so don't check
+   anything here.
+8. On the robot, run `robot_inv`. Comparing it with the run before (kept as `robot_inv.prev.txt`) shows which tools
+   the click used: each tool that fixed a problem lost 1 durability or 1,000 EU.
 
-*Restarting the farm (15.13).* The farm is still switched off: a farm that hit all 6 problems stays off until it's
-switched on with a soft mallet.
+*Restarting the farm (15.13).* A farm that hit all 6 problems stays off until it's switched on with a soft mallet, and
+only then shows what's left.
 
-12. Open the robot and swap the **Screwdriver** in its tool slot for a **Soft Mallet** (put the screwdriver in the
-    robot's inventory).
-13. Drive the robot so it is directly in front of this farm's **controller front**, facing it.
-14. On the robot:
+9. Open the robot and swap the **Screwdriver** in its tool slot for a **Soft Mallet** (put the screwdriver in the
+   robot's inventory).
+10. Drive the robot so it is directly in front of this farm's **controller front**, facing it.
+11. On the robot:
     ```
     ifmode 1
     ```
     The mallet click switches the farm on (if the mallet is in its default mode it toggles, so from off it goes on).
-15. Look at the farm: is it running? Watch the computer screen too: both inputs should go off within a few seconds
-    and stay off.
+12. Open the controller's GUI: is it running, and which problems (if any) does it list? Also watch the computer
+    screen: do both inputs go off within a few seconds and stay off?
+
+*Duct tape.*
+
+13. Drive the robot back in front of the **Maintenance Hatch's front face**.
+14. On the robot:
+    ```
+    robot_maint tape
+    ```
+    (This uses one roll even if nothing was left to fix.)
+15. Open the controller's GUI again: are all problems gone? If the farm switched itself off again, drive back to the
+    controller and run `ifmode 1` once more, then check again.
 16. Swap the soft mallet back out for the **Screwdriver**.
 17. Let `redstone_watch` finish (or stop it with Ctrl+C), so its log is complete.
 
-Tell me when you've done these, with what you saw in steps 8, 10 and 15. The logs (`robot_maint`, `robot_inv` on the
+Tell me when you've done these, with what you saw in steps 12 and 15. The logs (`robot_maint`, `robot_inv` on the
 robot, `redstone_watch` on the computer) I read myself.
 
 ---

@@ -47,5 +47,5 @@ t.log("Click: " .. tostring(used) .. " (" .. tostring(how) .. ")")
 ic.equip()                              -- swap back
 local after = ic.getStackInInternalSlot(slot)
 t.log("Slot " .. slot .. " now: " .. (after and (tostring(after.size) .. " x " .. tostring(after.label)) or "empty"))
-t.log("Now check the hatch: which problems are left?")
+t.log("The hatch shows nothing; check the controller (after switching it on, if it was off).")
 t.close()
