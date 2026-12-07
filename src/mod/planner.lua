@@ -51,6 +51,7 @@ local function fits(cfgFarmTier, c) return cfgFarmTier >= (c.minTier or -1) end
 
 function M.pass()
   if busy then return end
+  if type(store.get("reset")) == "table" then return end   -- a reset waits for the user
   busy = true
   local ok, err = pcall(function()
     local acted = M.run()
@@ -156,10 +157,11 @@ function M.run()
   end
   for id in pairs(running) do takeSoil(id) end
 
-  -- a crop the user disabled is released at once (no guard: it is an explicit choice)
+  -- a crop the user disabled is released at once (no guard: it is an explicit choice), also from STARTING (loaded,
+  -- waiting for its Input -> Farm click), which the "mid-transition" rule above would otherwise skip
   for _, name in ipairs(names) do
     local f = fs[name]
-    if f.crop and (f.state == "FARMING" or f.state == "STARTING") and not touched[name] and isDisabled(f.crop) then
+    if f.crop and (f.state == "FARMING" or f.state == "STARTING") and isDisabled(f.crop) then
       local old = f.crop
       if farms.release(name) then
         running[old] = nil

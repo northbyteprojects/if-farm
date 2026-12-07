@@ -272,10 +272,28 @@ function jobs.cancel(id)
   return false
 end
 
+-- reset.soft: cancel every job of these kinds ({ click = true, ... }); a robot running one stops
+function jobs.cancelKinds(kinds)
+  load()
+  local ids = {}
+  for _, j in ipairs(S.list) do if kinds[j.kind] and active(j) then ids[#ids + 1] = j.id end end
+  for _, id in ipairs(ids) do jobs.cancel(id) end
+  return #ids
+end
+
 -- ---------- manual mode (no robots configured) ----------
 function jobs.manualPrompts()
   load()
   local out = {}
+  -- a farm going two modes on (input -> output to unload) has one click job per step: say which step this is
+  local chain = {}
+  for _, j in ipairs(S.list) do
+    if j.kind == "click" and active(j) then
+      chain[j.farm] = chain[j.farm] or {}
+      table.insert(chain[j.farm], j)
+    end
+  end
+  for _, l in pairs(chain) do table.sort(l, function(a, b) return a.id < b.id end) end
   for _, j in ipairs(sorted()) do
     if (j.kind == "click" or j.kind == "restart") and active(j) then
       local f = farmCfg(j.farm)
@@ -283,6 +301,12 @@ function jobs.manualPrompts()
       if j.kind == "click" then
         text = string.format("%s: switch the farm from %s to %s with a screwdriver (right-click the controller front), %d click(s)",
           j.farm, tostring(j.from or "?"), tostring(j.to or "?"), modeDelta(j.from, j.to))
+        local l = chain[j.farm]
+        if l and #l > 1 then
+          local idx = 1
+          for i, x in ipairs(l) do if x == j then idx = i end end
+          text = text .. string.format("; step %d of %d, on the way to %s mode", idx, #l, tostring(l[#l].to))
+        end
       else
         text = j.farm .. ": the farm switched itself off; right-click the controller with a soft mallet"
       end

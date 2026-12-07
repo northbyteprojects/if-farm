@@ -334,8 +334,26 @@ local function clockText()
   return fmtTime(now())
 end
 
+local RESET_TEXT = {
+  soft = "SOFT RESET: turn this computer off, empty every farm into storage (seeds, sub-soil blocks, products), "
+    .. "set every controller to input mode, turn the computer on, then confirm on page 6",
+  hard = "HARD RESET: turn this computer off, empty every farm into storage, set every controller to input mode, take "
+    .. "tools and toolboxes out of the robots, turn on, confirm on page 6, then set up again (config, robots, spots)",
+}
+
+local function resetPending()
+  local ok, r = call("reset", "pending")
+  return ok and type(r) == "table" and r or nil
+end
+
 local function drawHeader(w)
   local c = screen.c
+  local rp = resetPending()
+  if rp then
+    screen.fill(1, 1, w, 1, " ", c.bannerfg, c.bannerbg)
+    screen.text(2, 1, screen.pad(RESET_TEXT[rp.kind] or RESET_TEXT.soft, w - 2), c.bannerfg, c.bannerbg)
+    return
+  end
   local pr = prompts()
   if #pr > 0 then
     screen.fill(1, 1, w, 1, " ", c.bannerfg, c.bannerbg)
@@ -833,6 +851,15 @@ local function actSaveSpot(name)
   else setMsg("save failed: " .. tostring(err), "err") end
 end
 
+-- several confirmations: each Enter on the same row shows the next warning; the last one acts. Moving off the row
+-- (or any other key that changes the selection) starts again.
+local function confirmSteps(id, msgs)
+  if S.confirm == id then S.confirmN = (S.confirmN or 0) + 1 else S.confirm, S.confirmN = id, 1 end
+  if S.confirmN > #msgs then S.confirm, S.confirmN = nil, nil; return true end
+  setMsg(msgs[S.confirmN] .. string.format("  [Enter %d of %d]", S.confirmN, #msgs + 1), "warn", 15)
+  return false
+end
+
 local function confirmed(id, text)
   if S.confirm == id then S.confirm = nil; return true end
   S.confirm = id
@@ -1046,6 +1073,19 @@ local function setupLines(w)
   local L = {}
   local function add(t, fg, act) L[#L + 1] = { text = t, fg = fg, act = act } end
   local ccfg = cfg()
+  local rp = resetPending()
+  if rp then
+    add((rp.kind == "hard" and "Hard" or "Soft") .. " reset waiting for you", c.err)
+    for _, l in ipairs(screen.wrap(RESET_TEXT[rp.kind] or RESET_TEXT.soft, math.max(20, w - 3))) do add("  " .. l, c.warn) end
+    add("  Reset done: every farm is empty and every controller is in input mode  [Enter]", c.err, function()
+      if confirmSteps("resetdone", { "Is every farm empty (seeds, sub-soil blocks, products all in storage) and every "
+          .. "controller in input mode? The farms start loading again." }) then
+        local ok, done = call("reset", "done")
+        setMsg((ok and done) and "reset done: the farms start over" or "no reset was waiting", (ok and done) and "ok" or "warn")
+      end
+    end)
+    add("")
+  end
   for _, l in ipairs(screen.wrap("Robot positions are map coordinates (navigation upgrade), not F3 coordinates: "
       .. "save spots with a robot standing there.", math.max(20, w - 1))) do add(l, c.warn) end
   add("")
@@ -1156,6 +1196,27 @@ local function setupLines(w)
     if confirmed("reboot", "Restart every robot?") then
       local ok, err = call("robots", "rebootAll")
       setMsg(ok and "restart sent to all robots" or ("robots.rebootAll: " .. tostring(err)), ok and "ok" or "err")
+    end
+  end)
+  add("")
+  add("Reset", c.accent)
+  add("  Soft reset: start the farms over (you empty them by hand; config, robots and spots stay)", nil, function()
+    if confirmSteps("softreset", {
+        "Soft reset: the program forgets what is in every farm and pauses. You then empty every farm by hand. Continue?",
+        "Sure? Waiting farm clicks are cancelled and nothing loads until you confirm the farms are empty." }) then
+      local ok, done, err = call("reset", "soft")
+      ok = ok and done
+      setMsg(ok and "soft reset: follow the red line at the top" or ("reset: " .. tostring(err or done)), ok and "warn" or "err", 15)
+    end
+  end)
+  add("  Hard reset: everything back to defaults (config, robots, spots, map, state)", c.err, function()
+    if confirmSteps("hardreset", {
+        "HARD reset: the config goes back to the example (yours is kept as config.before-reset.lua). Continue?",
+        "Robots, spots, the navigation map, jobs and alerts are all wiped; you set everything up again. Continue?",
+        "Last chance: the robots and this computer restart now." }) then
+      local ok, done, err = call("reset", "hard")
+      ok = ok and done
+      setMsg(ok and "hard reset: restarting ..." or ("reset: " .. tostring(err or done)), ok and "warn" or "err", 15)
     end
   end)
   if S.updateMsg then add("  " .. S.updateMsg, c.dim) end

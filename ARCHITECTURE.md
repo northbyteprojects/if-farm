@@ -515,6 +515,14 @@ scenario in `sim/scenarios/` and prints PASS/FAIL per scenario.
   `screen.beginFrame()` / `screen.endFrame()`, which draw into that page and `bitblt` it to the screen at once (a
   full 160 x 50 redraw straight to the screen takes more than a tick and flashes). Without video memory frames draw
   directly. The editor (page 7) always draws directly.
+- **Resets (`reset` module):** `reset.soft()` (farms.softReset: every farm EMPTY in input mode; click and restart
+  jobs cancelled), `reset.hard()` (config.lua := config.example.lua, old one to config.before-reset.lua; robots
+  rebooted; `store.freeze()`, state.lua := `{ reset = { kind = "hard" } }`, then the computer restarts),
+  `reset.done()` (farms.allInput, flag cleared). While `store.reset` is set, `farms.tick` and `planner.pass` do
+  nothing and the status line is a red banner with the steps. The Setup page asks 2 / 3 / 1 extra confirmations
+  (`confirmSteps`).
+- **Disabled crops** are released from STARTING too (a farm loaded and waiting for its start click), not only FARMING.
+  A farm going two modes on gets one click job per step; manual prompts say "step i of n, on the way to <mode>".
 - **Extra functions** beyond the contract (`farms.clearFault`, `robots.rebootAll`, `robots.unregistered`,
   `config.crop`, ...) are documented in each module's header.
 

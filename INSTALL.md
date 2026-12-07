@@ -332,6 +332,30 @@ garbage, so it stays steady.
 Page 6, "Check for update", then "Install update" (the computer restarts). Robots pick up the new program when they
 restart: "Restart all robots" on the same page.
 
+### Resetting
+
+Page 6, section "Reset". Both need several Enters on the same row, each with its own warning (moving off the row starts
+over):
+
+- **Soft reset** (Enter 3 times): the program forgets what is in every farm and which mode each is in. Waiting farm
+  clicks are cancelled (a robot doing one stops). Your config, robots, spots, the navigation map and any maintenance
+  job stay.
+- **Hard reset** (Enter 4 times): everything goes back to its defaults. `config.lua` becomes a copy of the example
+  (yours is kept as `config.before-reset.lua`), and the saved state is wiped (farms, jobs, navigation map, alerts). The
+  robots restart and come back unregistered, then the computer restarts. The logs are kept.
+
+Either way a red line at the top then says what to do, and nothing loads until you have done it:
+1. Turn the computer off.
+2. Empty every farm into storage: seeds, sub-soil blocks, products.
+3. Set every controller to input mode.
+4. After a hard reset, also take the tools and toolboxes out of the robots: the toolbox into the toolbox charger,
+   screwdrivers, soft mallets and tape into the supply chest.
+5. Turn the computer on. On page 6, choose "Reset done" (Enter twice).
+6. After a hard reset, set up again: the config (E), register the robots (F3), save the spots (F4).
+
+To unload a single crop instead, give it `disabled = true` under `crops` in the config: its farm unloads at once
+(the screen asks for the clicks to output, "step 1 of 2"), and deleting the line lets it load again.
+
 ---
 
 ## Part B: AE2

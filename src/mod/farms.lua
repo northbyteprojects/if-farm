@@ -247,6 +247,28 @@ function M.clearFault(name, mode)
   return true
 end
 
+-- reset.soft: forget every farm's contents and mode (the user empties the farms by hand)
+function M.softReset()
+  for name, f in pairs(S or {}) do
+    cancelPending(f)
+    f.crop, f.nextCrop, f.seeds, f.soil, f.soilCount, f.load, f.unload, f.visit = nil, nil, 0, nil, 0, nil, nil, nil
+    f.sending, f.fails, f.tries, f.confirmed, f.startedAt = nil, 0, 0, nil, nil
+    f.mode = "input"
+    f.pending = {}
+    log.clear("farm:" .. name)
+    setState(name, f, "EMPTY", "reset")
+  end
+  touch()
+end
+
+-- reset.done: the user put every controller in input mode
+function M.allInput()
+  for _, f in pairs(S or {}) do
+    if f.state == "EMPTY" or f.state == "DISABLED" then f.mode = "input" end
+  end
+  touch()
+end
+
 function M.setDisabled(name, off)
   local f = S[name]
   if not f then return false end
@@ -481,6 +503,8 @@ local ticking = false
 
 function M.tick()
   if ticking then return end
+  local r = store.get("reset")
+  if type(r) == "table" then return end     -- a reset waits for the user: nothing moves
   ticking = true
   for _, name in ipairs(M.list()) do
     local ok, err = pcall(tickFarm, name)

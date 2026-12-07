@@ -48,7 +48,12 @@ end
 -- for code that changed a table it got from store.get in place
 function store.touch() dirty = true end
 
+local frozen = false
+-- after this nothing is written any more (reset.hard writes the new state file itself, then restarts)
+function store.freeze() frozen = true end
+
 function store.flush()
+  if frozen then return true end
   local ok, text = pcall(util.serialize, state)
   if not ok then
     log.error("store: cannot serialise state: %s", tostring(text))
