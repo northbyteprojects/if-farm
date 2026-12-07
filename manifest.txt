@@ -1,4 +1,4 @@
-version fdd0617
+version 932024a
 config.example.lua 10474
 data/crops.lua 107833
 eeprom/main.lua 4478
