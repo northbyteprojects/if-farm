@@ -111,8 +111,9 @@ test.
 | Transposer (optional) | Touching the input bus and the input hatches | Checks the bus is empty; warns before fluids run out |
 | 2nd HV energy hatch | Anywhere a hatch is allowed | 1,320 EU/t needs more than one 2 A hatch |
 
-Wallshared pairs share one maintenance hatch, so one maintenance spot, one detector and one frequency serve both
-farms. Each controller still has its own click spot.
+Wallshared pairs share one maintenance hatch, so one maintenance spot serves both farms. Each controller still needs
+its own Needs Maintenance cover and frequency (a controller keeps its own problems, and the cover reports only those),
+and its own click spot. In the config that is one maintenance group per farm, the groups sharing the hatch's spot.
 
 ### Storage
 

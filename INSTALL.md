@@ -65,7 +65,7 @@ No hard disk, screen or keyboard: the robot gets its program from the main compu
 | Transposer (recommended) | On the input bus's side face, cabled to the computer. Lets the computer see the bus is empty after loading, and warns when water or fertiliser runs low if it also touches the input hatches |
 | Output bus, with a Conveyor Module and a Basic Logistics Pipe | The conveyor on the bus's FRONT face (export, the default) with the pipe against it: a bus does not push items out by itself. Products and returned seeds go back into storage. Any tier works; if the bus ever fills, use a faster conveyor |
 | A free block in front of the controller | Where the robot stands to click |
-| Wireless Needs Maintenance Cover | On a hidden controller face (grid click), mode "1 issue". One per maintenance hatch (wallshared farms share one) |
+| Wireless Needs Maintenance Cover | On a hidden controller face (grid click), mode "1 issue". One per farm, also for wallshared farms: each controller keeps its own list of problems, so a cover only reports its own farm. In the config each farm gets its own maintenance group; farms sharing a hatch give their groups the same spot |
 | Wireless Activity Detector Cover | On another hidden controller face, mode "Machine enabled", inverted. One per farm |
 | Advanced Redstone Receiver (External) per signal | On a machine hull next to the Redstone I/O block (or a bundled cable into it); see C3 |
 
@@ -90,7 +90,7 @@ and 4 screwdrivers, 2 soft mallets and 16 duct tape in the supply chest. Keep th
 
 **C3. Signals.** Each signal is one Advanced Redstone Receiver (External) on a GregTech machine hull, on the same
 frequency as its cover:
-- one "needs maintenance" signal per maintenance hatch (the Needs Maintenance cover's frequency),
+- one "needs maintenance" signal per farm (its Needs Maintenance cover's frequency),
 - one "switched off" signal per farm (the Activity Detector's frequency).
 
 Two ways to bring them to the computer (pick one; the config says which per signal):

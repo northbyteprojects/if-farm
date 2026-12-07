@@ -37,7 +37,7 @@ local function scrollIntoView(L)
   if E.tx < 0 then E.tx = 0 end
 end
 
-local function draw()
+local function drawEditor()
   if not E then return end
   clampCursor()
   local L = layout()
@@ -164,6 +164,20 @@ local function doSave()
   jumpToError(first)
 end
 
+-- one frame, drawn off-screen when the GPU has video memory and shown at once
+local function draw()
+  if not E then return end
+  screen.beginFrame()
+  local ok, err = pcall(drawEditor)
+  screen.endFrame()
+  if not ok then error(err, 0) end
+end
+
+-- input handlers ask for a redraw; it happens once no more input is waiting (a held key does not queue up)
+local function redraw()
+  if rt.idle then rt.idle("editor", draw) else draw() end
+end
+
 local function onKey(_, _, char, code)
   if not E or not E.active then return end
   if code == 29 or code == 157 then ctrl = true; return end
@@ -172,7 +186,7 @@ local function onKey(_, _, char, code)
     if ctrl and code == 16 then close(); return end
     E.confirmQuit = false
     setMsg(nil)
-    draw()
+    redraw()
     return
   end
   E.msg = nil
@@ -234,7 +248,7 @@ local function onKey(_, _, char, code)
   elseif code == 15 then insertText("  ")
   elseif char and char >= 32 and char ~= 127 then insertText(utf8.char(char))
   end
-  draw()
+  redraw()
 end
 
 local function onKeyUp(_, _, _, code)
@@ -244,7 +258,7 @@ end
 local function onClipboard(_, _, text)
   if not E or not E.active or type(text) ~= "string" then return end
   insertText(text)
-  draw()
+  redraw()
 end
 
 local function onTouch(_, _, x, y)
@@ -253,7 +267,7 @@ local function onTouch(_, _, x, y)
   if y >= L.top and y < L.top + L.rows and E.lines[E.ty + y - L.top + 1] then
     E.cy = E.ty + y - L.top + 1
     E.cx = math.max(1, x - L.gut + E.tx)
-    draw()
+    redraw()
   end
 end
 

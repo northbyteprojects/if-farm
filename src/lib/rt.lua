@@ -171,6 +171,24 @@ function rt.emit(name, ...)
   queue[#queue + 1] = table.pack(name, ...)
 end
 
+-- rt.idle(key, fn): run fn once, as soon as no signal is waiting (one call per key however often it is asked for).
+-- Key handlers ask for their redraw this way: a held key's repeats are all handled first, then the screen is drawn
+-- once, so input never queues up behind redraws.
+local idleFns, idleN = {}, 0
+function rt.idle(key, fn)
+  if idleFns[key] == nil then idleN = idleN + 1 end
+  idleFns[key] = fn
+end
+
+local function runIdle()
+  local fns = idleFns
+  idleFns, idleN = {}, 0
+  for key, fn in pairs(fns) do
+    local ok, err = pcall(fn)
+    if not ok then report("idle " .. tostring(key), err) end
+  end
+end
+
 local function dispatch(name, ...)
   local n = select("#", ...)
   local snapshot = {}
@@ -282,9 +300,10 @@ function rt.run()
       if t.dead then byId[t.id] = nil else alive[#alive + 1] = t end
     end
     tasks = alive
-    local timeout = #queue > 0 and 0 or nextWake(rt.now())
+    local timeout = (#queue > 0 or idleN > 0) and 0 or nextWake(rt.now())
     local sig = table.pack(computer.pullSignal(timeout))
-    if sig.n > 0 and sig[1] ~= nil then dispatch(table.unpack(sig, 1, sig.n)) end
+    if sig.n > 0 and sig[1] ~= nil then dispatch(table.unpack(sig, 1, sig.n))
+    elseif idleN > 0 and #queue == 0 then runIdle() end
   end
 end
 

@@ -106,22 +106,29 @@ return {
       name = "F2",
       tier = 3,
       click = { x = 14, y = 64, z = 5, face = "south" },                -- REPLACE
-      maint = "M1",
+      maint = "M2",
       inputPipe = "00000000-0000-0000-0000-000000000002",               -- REPLACE
       offColour = "yellow",
     },
   },
 
-  -- Maintenance groups: farms that share one maintenance hatch. When the group's signal turns on, a robot fetches a
-  -- toolbox, goes to the spot and fixes the problem, then checks the farms that were switched off.
+  -- Maintenance groups: one "needs maintenance" signal each. When it turns on, a robot fetches a toolbox, goes to
+  -- the spot, fixes the problem, then checks the group's farms that were switched off.
+  -- Give every farm its own group: a Needs Maintenance cover reports only the controller it sits on (each controller
+  -- keeps its own problems), even when two farms share one hatch. Farms sharing a hatch give their groups the same spot.
   maintGroups = {
     M1 = {
-      farms = { "F1", "F2" },                                          -- the farms on this hatch
+      farms = { "F1" },                                                -- the farm whose cover sends this signal
       spot = { x = 12, y = 64, z = 5, face = "south" },                -- REPLACE. Where the robot stands to click the hatch
                                                                        -- (or leave it out and use spots["maint:M1"])
       colour = "white",                                                -- colour of the "needs maintenance" signal. Must differ
                                                                        -- from every other colour used above and below
       -- side = "back",                                                -- INSTEAD of colour: a plain redstone side (see offSide above)
+    },
+    M2 = {
+      farms = { "F2" },
+      spot = { x = 12, y = 64, z = 5, face = "south" },                -- REPLACE. F2 shares F1's hatch here: the same spot
+      colour = "lime",
     },
   },
 

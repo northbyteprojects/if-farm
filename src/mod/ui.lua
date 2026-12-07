@@ -1305,26 +1305,31 @@ local function confirmManual()
   return true
 end
 
+-- key handlers redraw once no more input is waiting (a held arrow key does not queue up behind redraws)
+local function redraw()
+  if rt.idle then rt.idle("ui", draw) else draw() end
+end
+
 local function onKeyDown(_, _, char, code)
   if code == 29 or code == 157 then S.ctrl = true; return end
   if editor.isOpen() or not S.started then return end
   if S.ctrl then return end
   if S.errMode then
-    if code == 28 or code == 156 then openEditor(S.errMode) else draw() end
+    if code == 28 or code == 156 then openEditor(S.errMode) else redraw() end
     return
   end
   local pg = PAGES[S.page]
-  if S.drive and S.page == 6 then keyDrive(code, char); draw(); return end
+  if S.drive and S.page == 6 then keyDrive(code, char); redraw(); return end
   if not S.edit then
-    if code >= 59 and code <= 65 then switchPage(code - 58); draw(); return end
-    if char and char >= 49 and char <= 55 then switchPage(char - 48); draw(); return end
+    if code >= 59 and code <= 65 then switchPage(code - 58); redraw(); return end
+    if char and char >= 49 and char <= 55 then switchPage(char - 48); redraw(); return end
     if char == 99 or char == 67 then
-      if confirmManual() then draw(); return end
+      if confirmManual() then redraw(); return end
     end
     if S.page == 7 and (code == 28 or code == 156) then openEditor(); return end
   end
   if pg.key then pg.key(code, char) end
-  draw()
+  redraw()
 end
 
 local function onKeyUp(_, _, _, code)
