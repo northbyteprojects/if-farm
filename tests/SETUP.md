@@ -356,9 +356,9 @@ hatch changes nothing, and a newly placed controller starts with all 6 problems 
 4. Its covers dropped when you broke it. Put them back with the grid click, on the same faces as before:
    - **Wireless Needs Maintenance Cover**: frequency **1**, mode **1 issue**.
    - **Wireless Activity Detector Cover**: frequency **2**, mode **Machine enabled**, **inverted**.
-5. On the main computer, start the signal log and leave it running through all the steps below (10 minutes):
+5. On the main computer, start the signal log and leave it running through all the steps below (15 minutes):
    ```
-   redstone_watch 600
+   redstone_watch 900
    ```
    Within a few seconds both inputs should be on: maintenance needed, and the farm switched off. (If it runs out
    before you finish, just start it again; the previous log is kept as `redstone_watch.prev.txt`.)
@@ -370,14 +370,15 @@ Robots can fly up to 8 blocks above the ground, so `drive u 2` lifts it to a hat
 
 6. Drive the robot so it is directly in front of the **Maintenance Hatch's front face** (the face with the hatch's
    picture), facing it.
-7. On the robot:
+7. On the robot, run `robot_inv` (the "before" picture of the toolbox), then straight away:
    ```
    robot_maint toolbox
    ```
    The hatch itself never shows problems, and a switched-off controller doesn't show the fix yet, so don't check
    anything here.
-8. On the robot, run `robot_inv`. Comparing it with the run before (kept as `robot_inv.prev.txt`) shows which tools
-   the click used: each tool that fixed a problem lost 1 durability or 1,000 EU.
+8. On the robot, run `robot_inv` again. Comparing it with the "before" run (kept as `robot_inv.prev.txt`) shows which
+   tools the click used: each tool that fixed a problem lost durability, or 1,000 EU (which the toolbox refills from
+   its battery at once, so the battery shows it). Don't run `robot_inv` between these two.
 
 *Restarting the farm (15.13).* A farm that hit all 6 problems stays off until it's switched on with a soft mallet, and
 only then shows what's left.
