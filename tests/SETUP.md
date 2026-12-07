@@ -61,7 +61,6 @@ Search each name in the creative inventory (or NEI) and take the amount shown.
 | Empty Map | 1 |
 | Paper (to zoom the map out, Part 3) | 8 per zoom |
 | Charger | 1 |
-| Lever | 1 |
 
 **Second robot** (only for the charger test, 15.10): Computer Case (Tier 1), Central Processing Unit (CPU) (Tier 1),
 Memory (Tier 1), EEPROM (Lua BIOS).
@@ -216,7 +215,7 @@ The robot needs OpenOS on its own hard disk, installed using the main computer.
 1. Place the robot on the ground near the computer, inside the map area, with a clear path to the farms. (It faces the
    way you face when you place it.) From here on, move it only with the `drive` script (Part 10).
 2. Place the **Charger** touching the robot, and connect the Charger to the Power Converter / Capacitors with OC Cable.
-3. Place the **Lever** on the Charger and switch it on. A Charger only works with a redstone signal.
+3. Right-click the Charger once with a **Screwdriver**: it then charges with no redstone signal (by default it needs one).
 4. Right-click the robot to open it, and press its power button. Its screen shows OpenOS starting.
 5. Put a **Screwdriver** in the robot's tool slot (the slot beside its inventory grid).
 6. Click the robot's screen, then type:
@@ -425,7 +424,7 @@ robot, `redstone_watch` on the computer) I read myself.
 
 1. In the Electronics Assembler, build the **second robot** from the Computer Case (Tier 1), CPU (Tier 1), Memory
    (Tier 1) and EEPROM (Lua BIOS). It doesn't need to run anything.
-2. Place it touching the same Charger as the first robot (lever on).
+2. Place it touching the same Charger as the first robot.
 3. Open each robot and look at its energy bar: do both fill up?
 
 ---

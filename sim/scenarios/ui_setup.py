@@ -59,10 +59,11 @@ def run():
     assert "moved to" in rig.screen_text(m), rig.screen_text(m)
     rig.press(m, 0, 209)                                  # down
     rig.run(10)
-    rig.press(m, ord("e"), 18)                            # face east
+    rig.press(m, ord("e"), 18)                            # next direction: the east move left it facing east, so south
     rig.run(10)
     txt = rig.screen_text(m)
-    assert "facing east" in txt, txt
+    assert "facing south" in txt, txt
+    assert r.robots[0].body.facing == 3, "the robot really faces %s" % r.robots[0].body.facing   # 3 = south
     print("--- drive panel\n" + txt)
     import re
     pos = re.search(r"Position  (-?[0-9]+),(-?[0-9]+),(-?[0-9]+)", txt).groups()
@@ -75,7 +76,7 @@ def run():
         rig.press(m, 13, 28)
         rig.run(3)
     cfg = m.hdd.get_text("/ifarm/config.lua")
-    want = '["click:F1"] = { x = %s, y = %s, z = %s, face = "east" }' % pos
+    want = '["click:F1"] = { x = %s, y = %s, z = %s, face = "south" }' % pos
     assert want in cfg, (want, cfg)
     assert '["maint:M1"] = {' in cfg, cfg
     rig.run(5)

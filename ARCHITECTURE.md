@@ -419,11 +419,18 @@ alert). Flight height is handled the same way: a refused upward move marks that 
 state has `claim` (the cell it is heading to or stands on), `flight` (the path being flown) and `waiting`. Routes
 avoid other robots' cells, flights and claims; a failed move next to another robot waits 1-2 s and plans again
 (at most 60 times per trip) and never marks a wall. A spot held by another robot is waited for (15 min, then the job
-fails with the alert `wait:<robot>`); a holder that is idle, waiting itself, or on an idle top-up/park job gets
-`yieldReq` and steps aside (to a free park cell, else a free neighbour that is no spot). `charger` and `base` are
-pools (`charger2`, `base2`, ...): robot k prefers cell k, else the nearest free one. Idle robots go to a free charge
-cell, else a free park cell (job kind `park`); one below half charge queues a charge job of priority 0.5, which
-moves an idle robot off the Charger. An idle robot's own trips (priority 0) never wait for a taken cell.
+fails with the alert `wait:<robot>`); a holder that is idle, waiting itself, or on a park job gets `yieldReq` and
+steps aside (to a free park cell, else a free neighbour that is no spot). A robot on a charge job keeps its cell.
+`charger` and `base` are pools (`charger2`, `base2`, ...): robot k prefers cell k, else the nearest free one.
+The Charger is first come, first served: a trip to `charger` joins `chargeQueue`, and a robot takes a free charge
+cell only when fewer robots still waiting asked before it than there are free cells. Charged (95%), a robot leaves
+at once: for its next job if one is queued, else to a free park cell. Robots with nothing to do queue for the
+Charger below 75% (`IDLE_CHARGE`) and otherwise go to a free park cell (job kind `park`, which never waits for a
+taken cell). A failed move next to a robot that is not known to be in that cell counts once; the second "solid" at
+the same cell in one trip marks it as a wall (a block beside a robot, such as the Charger itself).
+The Setup page's drive mode emits `robot_drive(addr, on)` and, after each move, `robot_moved(addr, pos)`: while a
+robot is driven every jobs command to it waits (`call`), it takes no new job and never steps aside; a trip that was
+cut off plans again from the robot's new cell.
 
 ## Jobs (`jobs` module)
 

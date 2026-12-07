@@ -1,5 +1,5 @@
-version f19d378
-config.example.lua 10043
+version e1b2ca9
+config.example.lua 10044
 data/crops.lua 107833
 eeprom/main.lua 4478
 eeprom/main.min.lua 3589
@@ -17,7 +17,7 @@ src/mod/config.lua 33042
 src/mod/crops.lua 2123
 src/mod/editor.lua 10631
 src/mod/farms.lua 15757
-src/mod/jobs.lua 47101
+src/mod/jobs.lua 50105
 src/mod/log.lua 2716
 src/mod/maint.lua 5677
 src/mod/nav.lua 8225
@@ -30,6 +30,6 @@ src/mod/stock_ae2.lua 13919
 src/mod/stock_lp.lua 8781
 src/mod/store.lua 1546
 src/mod/supplies.lua 3186
-src/mod/ui.lua 54273
+src/mod/ui.lua 54835
 src/mod/update.lua 4502
 src/robot/agent.lua 20509

@@ -872,6 +872,12 @@ local function startDrive()
   r = (ok and type(r) == "table") and r or {}
   S.drive = { addr = addr, n = S.srcRobot, busy = false, pos = nil, facing = facingName(r.facing),
               last = r.online and "ready" or "robot is not online" }
+  rt.emit("robot_drive", addr, true)       -- jobs leaves a driven robot alone (no idle trips, no new jobs)
+end
+
+local function endDrive()
+  if S.drive then rt.emit("robot_drive", S.drive.addr, false) end
+  S.drive = nil
 end
 
 -- Run fn(d) in a task; keys are ignored until it is done.
@@ -886,6 +892,7 @@ local function driveRun(fn)
     d.busy = false
     S.driven = S.driven or {}
     S.driven[d.addr] = { pos = d.pos, facing = d.facing, at = now() }
+    if d.pos then rt.emit("robot_moved", d.addr, d.pos) end   -- so jobs knows where the robot now stands
     pcall(draw)
   end)
 end
@@ -917,6 +924,9 @@ local function driveMove(m)
     local np = type(res) == "table" and cellOf(res.pos) or nil
     if ok then
       d.pos = np or to
+      -- a sideways move turns the robot that way first (the agent's path op); up and down keep its facing
+      d.facing = m[1] == 1 and "east" or m[1] == -1 and "west" or m[3] == 1 and "south" or m[3] == -1 and "north"
+        or d.facing
       d.last = string.format("moved to %d,%d,%d", d.pos.x, d.pos.y, d.pos.z)
     else
       d.pos = np          -- nil makes the next move ask the robot again
@@ -942,7 +952,7 @@ local function driveFace(delta)
 end
 
 local function keyDrive(code, char)
-  if code == 1 then S.drive = nil; return end
+  if code == 1 then endDrive(); return end
   local m = MOVES[code]
   if m then driveMove(m)
   elseif char == 81 or char == 113 or char == 91 then driveFace(-1)
@@ -1261,7 +1271,7 @@ local function switchPage(n)
   if n < 1 or n > #TABS then return end
   S.edit = nil
   S.confirm = nil
-  S.drive = nil
+  endDrive()
   if n == 7 then S.page = 7; openEditor(); return end
   S.page = n
 end

@@ -47,7 +47,7 @@ No hard disk, screen or keyboard: the robot gets its program from the main compu
 
 | Part | Notes |
 |---|---|
-| Charger + lever (or any redstone) | The robot's home. Up to 4 robots can touch one charger |
+| Charger | The robot's home. Right-click it once with a screwdriver (or wrench) so it charges with no redstone signal. Up to 5 robots can touch one Charger (one side takes the power cable) |
 | GregTech Battery Charger, any tier that fits your toolbox battery | The shared toolbox pool. Put 1 toolbox in to start; more later |
 | Supply chest | Screwdrivers, soft mallets, duct tape |
 | Refill chest | A toolbox missing a tool is dropped here for you to restock |
@@ -63,7 +63,7 @@ No hard disk, screen or keyboard: the robot gets its program from the main compu
 | Request Logistics Pipe | On the input bus's FRONT face (items only enter a bus through its front) |
 | OC Cable | From the main computer to that request pipe. Cable must touch only request pipes: every pipe an OC block touches becomes a component |
 | Transposer (recommended) | On the input bus's side face, cabled to the computer. Lets the computer see the bus is empty after loading, and warns when water or fertiliser runs low if it also touches the input hatches |
-| Output bus, with a Basic Logistics Pipe | Products and returned seeds go back into storage |
+| Output bus, with a Conveyor Module and a Basic Logistics Pipe | The conveyor on the bus's FRONT face (export, the default) with the pipe against it: a bus does not push items out by itself. Products and returned seeds go back into storage. Any tier works; if the bus ever fills, use a faster conveyor |
 | A free block in front of the controller | Where the robot stands to click |
 | Wireless Needs Maintenance Cover | On a hidden controller face (grid click), mode "1 issue". One per maintenance hatch (wallshared farms share one) |
 | Wireless Activity Detector Cover | On another hidden controller face, mode "Machine enabled", inverted. One per farm |
@@ -81,7 +81,9 @@ Storage: your drawer controllers with an LP chassis (Provider + Polymorphic Item
 free block: the block in front of each controller, the block in front of the shared maintenance hatch. Robots fly
 at most 8 blocks above the block under them; flying over the farms is fine.
 
-**C2. Base.** Place the Charger with a lever on it, the toolbox Battery Charger, the supply chest and the refill chest,
+**C2. Base.** Place the Charger, cabled to power, and right-click it once with a screwdriver: it then charges with no
+redstone signal (a second click switches it back to needing one; with no redstone touching it, the robot's energy
+bar filling up tells you which way it is). Place the toolbox Battery Charger, the supply chest and the refill chest,
 each with a free block in front where the robot can stand facing it. Put the filled toolbox in the Battery Charger,
 and 4 screwdrivers, 2 soft mallets and 16 duct tape in the supply chest. Keep the base and the farms on the same map
 (the navigation upgrade's map; zoom it out until it covers both).
@@ -195,13 +197,15 @@ as "up".
 **F4. Spots.** On page 6, pick the robot (Left/Right) and choose "Drive robot": arrow keys move it one block north,
 south, west, east; PgUp/PgDn up and down; Q/E turn it. Drive it to each spot, facing the thing it uses, and choose
 "save here" for that spot:
-- `charger` (facing the Charger), `base` (a cell out of the way where an idle robot waits when the charger spot
-  is taken; not the charger spot itself),
+- `charger` (facing the Charger), `base` (a cell out of the way where a robot with nothing to do waits; not the
+  charger spot itself),
 - `toolboxCharger`, `supply`, `refill` (facing each),
 - `click:F1`, `click:F2`, ... (facing each controller front),
 - `maint:M1`, ... (facing each maintenance hatch front).
 
 Positions are the navigation map's coordinates, not F3 coordinates, so always save them with the robot there.
+While you drive a robot it does no jobs: one it was doing waits and carries on from wherever you leave the robot
+once you leave drive mode (Esc, or another page).
 
 **F5. Robot clicks.** Repeat F2: this time the robot does the clicks. Watch page 4 (jobs) and page 1. If the robot
 bumps into something it didn't know about, it marks it and goes around.
@@ -245,11 +249,15 @@ is a block, so robots cannot pass through each other; the controller handles tha
   learned as a wall);
 - a robot waits while another one stands at the spot it needs (supply chest, toolbox charger, a controller), and a
   robot that is idle or only waiting moves aside when another one needs its cell;
+- the Charger is first come, first served: robots that need charging queue for a free charge cell in the order they
+  asked, and a robot that is charged leaves the Charger at once, for its next job or, with nothing to do, for a
+  free park cell. A robot with nothing to do joins the queue when it falls below 75% and charges to 95%;
 - page 6 lists `charger2`, `base2`, ... for each extra robot. Save a charge cell on another side of the Charger (it
-  charges every robot touching it; keep the lever side free) and a park cell per robot. Without them the robots take
-  turns at the one charger spot: an idle robot moves off it for one that runs below half charge.
+  charges every robot touching it; keep the power side free) so more robots charge at once, and a park cell per
+  robot so each has somewhere to wait. With one charge cell they simply take turns (a charge takes seconds).
 
-The log shows each wait and step-aside ("waits for supply (robot ... there)", "steps aside for robot ..."). A robot
+The log shows each wait and step-aside ("waits for supply (robot ... there)", "waits its turn for the Charger",
+"is charged and leaves the Charger", "steps aside for robot ..."). A robot
 that waits more than 15 minutes for a spot gives up the job with an alert naming the robot in the way.
 
 ### Performance log

@@ -91,7 +91,8 @@ test.
 - Robots fly up to 8 blocks above a solid block (`limitFlightHeight=8`). EEPROM: 4 KB of code, 256 bytes of data.
   Internet filter allows public addresses. Item NBT is readable (`allowItemStackNBTTags=true`), so a robot with an
   inventory controller and a data card can see which slots of its toolbox are full.
-- One Charger charges every robot touching it (it needs a redstone signal).
+- One Charger charges every robot touching it. By default it needs a redstone signal; right-clicked once with a
+  screwdriver or wrench it inverts (`invertSignal`) and charges at full speed with none (speed = (15 - signal) / 15).
 
 ---
 
@@ -124,8 +125,8 @@ farms. Each controller still has its own click spot.
 
 ### Robot base
 
-- One Charger, with a redstone signal. Up to 4 robots charge at once (the other two faces take the power cable and
-  the lever); more wait their turn.
+- One Charger, inverted with a screwdriver so it needs no redstone. Up to 5 robots charge at once (one face takes the
+  power cable); more wait their turn, or use a second Charger.
 - A **toolbox charger** (GT Battery Charger): the shared pool of toolboxes. Starts with 1; put another toolbox in
   and the system uses it too.
 - A supply chest: screwdrivers, soft mallets, duct tape. A transposer touching it lets the main computer count
@@ -335,7 +336,8 @@ as there are free blocks.
   a wall (`WorldAware.blockContent`; only living entities and minecarts give "entity"). The main computer knows where
   every robot stands and is heading, so it routes around them, treats a failed move next to one as "wait and try
   again" (never a wall), and lets one robot at a time use a spot; idle or waiting robots step aside when asked.
-  `charger2`, `base2`, ... give each robot its own charge and park cell; without them they take turns.
+  The Charger is first come, first served, and a charged robot leaves it at once (for its next job, or a park cell
+  when it has none). `charger2`, `base2`, ... give each robot its own charge and park cell.
   Simulated in `sim/scenarios/robots_traffic*.py` (3 robots, full-size base); the old code jammed there.
 
 ---
@@ -566,9 +568,9 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   accelerator, all HV: the farm keeps running. Two HV energy hatches per farm is the standard build.
 - **15.10 settled from the code** (7 Dec 2026; robots start full, so the in-game check couldn't show it). The
   Charger (`li.cil.oc.common.tileentity.Charger`) collects every robot on its 6 sides (`updateConnectors`, once a
-  second) and each tick gives each of them the same charge (`chargerChargeRate=100` x speed from the redstone level),
-  while its network has power. The faces used by the power cable and the lever take two sides, so up to 4 robots
-  charge at once.
+  second) and each tick gives each of them the same charge (`chargerChargeRate=100` x speed from the redstone level,
+  or full speed with no signal once it is inverted with a screwdriver), while its network has power. The power cable
+  takes one side, so up to 5 robots charge at once.
 - **Robot energy** (OpenComputers.cfg `power.cost`, `power.buffer`): a running robot uses 0.5 (computer) + 0.25
   (robot) per tick = 15 per second, 15 per block moved, 2.5 per turn, plus 10 per hunger point of tool use; its buffer
   holds 20,000 (more with battery upgrades). So about 22 minutes switched on away from the Charger with no moving, or

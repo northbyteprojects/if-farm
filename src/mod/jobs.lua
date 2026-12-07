@@ -23,7 +23,7 @@ local CHARGE_PRIO = 5e8       -- a charge job for a low robot: before everything
 local LOW_ENERGY = 0.30
 local CRIT_ENERGY = 0.10      -- below this even maintenance waits for the Charger
 local CHARGE_DONE = 0.95
-local IDLE_LOW = 0.5          -- an idle robot below this queues for the Charger even when every charge cell is taken
+local IDLE_CHARGE = 0.75      -- an idle robot below this joins the Charger queue; charged (CHARGE_DONE) it parks again
 local CHARGE_TIMEOUT = 900
 local MAX_REPLAN = 5
 local MAX_BUMPS = 60          -- waits for other robots in the way during one trip (about 2 minutes)
@@ -35,6 +35,7 @@ local HISTORY = 20
 
 local cfg, S
 local rstates = {}            -- [robot address] = in-memory state of its runner
+local rstate                  -- rstate(addr): that state, made on first use (defined with the runner helpers)
 local manualMode = false
 
 local function now() return rt.now() end
@@ -64,6 +65,15 @@ function jobs.init(c)
   cfg = c
   load()
   rt.on("config_reloaded", function() cfg = require("config").get() end)
+  -- the Setup page's drive mode: the robot is the player's until they leave it; its moves update where it stands
+  rt.on("robot_drive", function(_, addr, on) rstate(addr).driving = on or nil end)
+  rt.on("robot_moved", function(_, addr, pos)
+    local rs = rstate(addr)
+    if type(pos) == "table" and pos.x then
+      rs.pos, rs.at = { x = pos.x, y = pos.y, z = pos.z }, nil
+      rs.claim = nav.key(nav.cell(pos))
+    end
+  end)
 end
 
 local function farmCfg(name)
@@ -346,13 +356,15 @@ local function toolboxLacks(sum)
   return out, (sum.battery or 0) < FIX_COST
 end
 
-local function rstate(addr)
+rstate = function(addr)
   local rs = rstates[addr]
   if not rs then rs = { addr = addr } rstates[addr] = rs end
   return rs
 end
 
+-- every command jobs sends waits while the player drives the robot on the Setup page
 local function call(rs, op, args, timeout)
+  while rs.driving do rt.sleep(1) end
   local ok, res, err = robots.call(rs.addr, op, args, timeout)
   if err == "rebooted" then rs.pos, rs.at, rs.handOk = nil, nil, false end
   return ok, res, err
@@ -426,26 +438,31 @@ local function holder(rs, c)
   end
 end
 
--- a move into c failed: is another robot there, or close enough that its reported position may lag?
-local function robotNear(rs, c)
+-- a move into c failed: "at" when another robot stands in c, is flying through it or heading there; "near" when
+-- one is next to it (its reported position may lag a move); nil when no robot can explain it
+local function robotAt(rs, c)
+  local k, near = nav.key(c), nil
   for _, o in ipairs(others(rs)) do
     local oc = cellOf(o)
-    if oc and nav.estimate(oc, c) <= 1 then return true end
+    if (oc and nav.key(oc) == k) or o.claim == k then return "at" end
+    for _, s in ipairs(o.flight or {}) do if nav.same(s, c) then return "at" end end
     local r = robots.get(o.addr)
-    if r and type(r.pos) == "table" and r.pos.x and nav.estimate(nav.cell(r.pos), c) <= 1 then return true end
-    if o.claim == nav.key(c) then return true end
-    for _, s in ipairs(o.flight or {}) do if nav.same(s, c) then return true end end
+    local sc = r and type(r.pos) == "table" and r.pos.x and nav.cell(r.pos)
+    if sc and nav.key(sc) == k then return "at" end
+    if (oc and nav.estimate(oc, c) <= 1) or (sc and nav.estimate(sc, c) <= 1) then near = "near" end
   end
-  return false
+  return near
 end
 
 local function idleJob(j) return j and (j.kind == "charge" or j.kind == "park") and j.priority < 1 end
 
--- may robot o be asked to leave its cell for a job of priority prio?
+-- may robot o be asked to leave its cell for a job of priority prio? A robot on a charge job keeps its cell until it
+-- is charged (the Charger is first come, first served).
 local function yieldable(o, prio)
+  if o.driving then return false end                      -- the player is driving it
   if o.waiting then return true end                       -- standing still, waiting for a spot itself
   if not o.cur then return true end                       -- idle
-  return idleJob(o.cur) and prio > o.cur.priority         -- on a charger or a park cell by choice
+  return o.cur.kind == "park" and o.cur.priority < 1 and prio > o.cur.priority
 end
 
 local function robotIndex(addr)
@@ -493,6 +510,26 @@ end
 
 local gotoSpot
 
+-- robots waiting for a charge cell, in the order they asked: a free cell goes to the first of them
+local chargeQueue = {}
+
+local function unqueue(addr)
+  for i = #chargeQueue, 1, -1 do if chargeQueue[i] == addr then table.remove(chargeQueue, i) end end
+end
+
+-- free charge cells, as this robot sees them, and how many robots still waiting asked before it
+local function chargeTurn(rs)
+  local free = 0
+  for _, n in ipairs(nav.cells("charger")) do if not holder(rs, nav.spot(n)) then free = free + 1 end end
+  local ahead = 0
+  for _, a in ipairs(chargeQueue) do
+    if a == rs.addr then break end
+    local o = rstates[a]
+    if o and o.waiting == "charger" and online(o) then ahead = ahead + 1 end
+  end
+  return ahead < free
+end
+
 -- a queued job of this robot that outranks prio (an idle robot's wait for a cell gives way to real work)
 local function higherQueued(rs, prio)
   for _, j in ipairs(S.list) do
@@ -502,9 +539,10 @@ local function higherQueued(rs, prio)
   return false
 end
 
--- leave this cell for another robot: a free park cell when park, else a free neighbour that is no spot
-local function stepAside(rs, park)
-  log.info("jobs: robot %s steps aside for robot %s", short(rs.addr), short(rs.yieldReq and rs.yieldReq.by or "?"))
+-- leave this cell for another robot (or the Charger once charged): a free park cell when park, else a free neighbour
+-- that is no spot
+local function stepAside(rs, park, why)
+  log.info("jobs: robot %s %s", short(rs.addr), why or ("steps aside for robot " .. short(rs.yieldReq and rs.yieldReq.by or "?")))
   rs.yieldReq = nil
   if park and freeIn(rs, "base") and not onSpot(rs, "base") then
     local ok = gotoSpot(rs, "base", { nowait = true })
@@ -534,34 +572,42 @@ gotoSpot = function(rs, spotName, opt)
   local prio = rs.cur and rs.cur.priority or 0
   local t0 = now()
   local name, spot
+  -- the Charger is first come, first served: join its queue unless already on a charge cell
+  local queued = spotName == "charger" and not onSpot(rs, "charger")
+  if queued then unqueue(rs.addr) chargeQueue[#chargeQueue + 1] = rs.addr end
+  local function leave(...) rs.waiting = nil unqueue(rs.addr) return ... end
   while true do
     name = pickCell(rs, spotName)
     spot = name and nav.spot(name)
-    if not spot then rs.waiting = nil return false, "unknown spot " .. tostring(spotName) end
+    if not spot then return leave(false, "unknown spot " .. tostring(spotName)) end
     local h = holder(rs, spot)
-    if not h then break end
-    if opt.nowait then rs.waiting = nil return false, "taken" end
-    if not h.yieldReq and yieldable(h, prio) then h.yieldReq = { by = rs.addr, prio = prio } end
-    if not rs.waiting then log.info("jobs: robot %s waits for %s (robot %s there)", short(rs.addr), spotName, short(h.addr)) end
+    local turn = not queued or chargeTurn(rs)
+    if not h and turn then break end
+    if opt.nowait then return leave(false, "taken") end
+    if h and turn and not h.yieldReq and yieldable(h, prio) then h.yieldReq = { by = rs.addr, prio = prio } end
+    if not rs.waiting then
+      if h then log.info("jobs: robot %s waits for %s (robot %s there)", short(rs.addr), spotName, short(h.addr))
+      else log.info("jobs: robot %s waits its turn for the Charger", short(rs.addr)) end
+    end
     rs.waiting = spotName
     if rs.yieldReq then stepAside(rs, false) end
-    if rs.cur and rs.cur.cancel then rs.waiting = nil return false, "cancelled" end
-    if idleJob(rs.cur) and higherQueued(rs, prio) then rs.waiting = nil return "suspend" end
+    if rs.cur and rs.cur.cancel then return leave(false, "cancelled") end
+    if idleJob(rs.cur) and higherQueued(rs, prio) then return leave("suspend") end
     if now() - t0 > WAIT_MAX then
-      rs.waiting = nil
-      log.alert("wait:" .. rs.addr, "warn", string.format("Robot %s waited %d minutes for %s: robot %s is there",
-        short(rs.addr), WAIT_MAX // 60, spotName, short(h.addr)))
-      return false, "waited too long for " .. spotName
+      log.alert("wait:" .. rs.addr, "warn", string.format("Robot %s waited %d minutes for %s%s",
+        short(rs.addr), WAIT_MAX // 60, spotName, h and (": robot " .. short(h.addr) .. " is there") or ""))
+      return leave(false, "waited too long for " .. spotName)
     end
     rt.sleep(1)
   end
-  rs.waiting = nil
+  leave()
   log.clear("wait:" .. rs.addr)
   local target = { x = spot.x, y = spot.y, z = spot.z }
   rs.claim = nav.key(target)
-  local replans, bumps = 0, 0
+  local replans, bumps, suspect = 0, 0, {}
   local function fail(msg) rs.claim = nil return false, msg end
   while true do
+    while rs.driving do rt.sleep(1) end
     local pos = robotCell(rs)
     if not pos then return fail("robot position unknown") end
     nav.markFree(pos)                     -- the robot stands there, so it is no wall
@@ -581,7 +627,12 @@ gotoSpot = function(rs, spotName, opt)
       elseif err2 == "blocked" and res and res.blocked then
         local why = tostring(res.why or "")
         if res.pos then rs.pos = res.pos end
-        local wall = (why:find("solid", 1, true) or why:find("impossible", 1, true)) and not robotNear(rs, res.blocked)
+        -- a robot right there explains a "solid"; one merely next to it explains it once (a wall beside a robot,
+        -- such as the Charger, is learned the second time)
+        local who = robotAt(rs, res.blocked)
+        local bk = nav.key(res.blocked)
+        if who == "near" then suspect[bk] = (suspect[bk] or 0) + 1 if suspect[bk] < 2 then who = "at" end end
+        local wall = (why:find("solid", 1, true) or why:find("impossible", 1, true)) and who ~= "at"
         if wall and not nav.isSpotCell(res.blocked) then
           replans = replans + 1
           nav.markBlocked(res.blocked)
@@ -592,6 +643,10 @@ gotoSpot = function(rs, spotName, opt)
           bumps = bumps + 1                     -- another robot or a player: wait a moment, plan around it
           rt.sleep(1 + math.random())
         end
+      elseif err2 == "not adjacent" or err2 == "position" then
+        -- the robot is not where the route began (driven on the Setup page meanwhile): plan again from where it is
+        rs.pos = res and type(res.pos) == "table" and res.pos.x and res.pos or nil
+        replans = replans + 1
       elseif err2 == "aborted" then
         return fail("aborted")
       elseif err2 == "rebooted" then
@@ -910,34 +965,36 @@ local function bestQueuedPriority(rs, below)
 end
 
 local function doCharge(rs, job)
-  local okAt, eAt = ensureAt(rs, "charger", { nowait = idleJob(job) and job.priority <= 0 })
-  if eAt == "taken" then return true end          -- an idle robot's top-up: no free charge cell, nothing to do
+  local okAt, eAt = ensureAt(rs, "charger")
   if okAt == "suspend" then return "suspend" end
   if not okAt then return false, eAt end
   local t0 = now()
   while true do
     local ok, st = call(rs, "status", {}, 10)
     local frac = (ok and st.maxEnergy and st.maxEnergy > 0) and st.energy / st.maxEnergy or energyFrac(rs)
-    if frac >= CHARGE_DONE then log.clear("charger:" .. rs.addr) return true end
+    if frac >= CHARGE_DONE then
+      log.clear("charger:" .. rs.addr)
+      -- charged: free the cell for the next robot, unless work is waiting (the robot leaves for it anyway)
+      if not bestQueuedPriority(rs) then stepAside(rs, true, "is charged and leaves the Charger") end
+      return true
+    end
     if now() - t0 > CHARGE_TIMEOUT then
-      log.alert("charger:" .. rs.addr, "warn", "Robot " .. short(rs.addr) .. " is not charging (Charger busy or unpowered?)")
+      log.alert("charger:" .. rs.addr, "warn", "Robot " .. short(rs.addr) .. " is not charging: is the Charger powered, and switched to charge without redstone (right-click it once with a screwdriver)?")
       return false, "charger timeout"
     end
     -- maintenance may cut a long charge short once the robot has enough to work
     local hp = bestQueuedPriority(rs)
     if hp and hp >= MAINT_PRIO and frac >= CRIT_ENERGY and job.priority < MAINT_PRIO then return "suspend" end
     if job.priority < 1 and hp and hp > job.priority then return "suspend" end
-    -- a robot that needs the Charger more asked for this cell
-    if rs.yieldReq and idleJob(job) then stepAside(rs, true) return true end
-    rt.sleep(rs.yieldReq and 1 or 5)
+    rt.sleep(5)
   end
 end
 
 local function execStep(rs, job, step, i)
   local op = step[1]
   if op == "goto" then
-    -- an idle robot's own trip (top-up, park) does not wait for a taken cell: it just does not happen
-    local ok, err = gotoSpot(rs, step.spot, { nowait = idleJob(job) and job.priority <= 0 })
+    -- a park trip does not wait for a taken cell: it just does not happen
+    local ok, err = gotoSpot(rs, step.spot, { nowait = job.kind == "park" })
     if err == "taken" then return true, nil, #job.steps + 1 end
     return ok, err
   elseif op == "tools" then
@@ -1129,6 +1186,9 @@ local function runnerLoop(rs)
     end
     if not (rec and rec.online) then
       rt.sleep(2)
+    elseif rs.driving then
+      idleSince = nil
+      rt.sleep(1)
     else
       local job = pickJob(rs)
       local frac = energyFrac(rs)
@@ -1154,18 +1214,17 @@ local function runnerLoop(rs)
         idleSince = idleSince or now()
         -- another robot needs this cell
         if rs.yieldReq then stepAside(rs, true) end
-        -- idle robots wait on a free charge cell, else on a free park cell; one that runs low waits its turn at the
-        -- Charger and moves an idle robot off it (priority 0.5 beats an idle top-up's 0)
-        if now() - idleSince > 10 and nav.spot("charger") then
+        -- idle robots wait on a park cell; below IDLE_CHARGE they queue for the Charger, and once charged they leave
+        -- it again (doCharge), so the charge cells stay free for the next robot
+        if now() - idleSince > 10 then
           local pos = robotCell(rs)
-          if pos and not onSpot(rs, "charger") then
-            if energyFrac(rs) < IDLE_LOW then
-              jobs.request({ kind = "charge", robot = rs.addr, priority = 0.5 })
-            elseif freeIn(rs, "charger") then
-              jobs.request({ kind = "charge", robot = rs.addr, priority = 0 })
-            elseif nav.spot("base") and not onSpot(rs, "base") and freeIn(rs, "base") then
-              jobs.request({ kind = "park", robot = rs.addr, priority = 0 })
-            end
+          local frac = energyFrac(rs)
+          if pos and nav.spot("charger") and ((onSpot(rs, "charger") and frac < CHARGE_DONE) or frac < IDLE_CHARGE) then
+            jobs.request({ kind = "charge", robot = rs.addr, priority = 0 })
+          elseif pos and onSpot(rs, "charger") then
+            stepAside(rs, true, "is charged and leaves the Charger")
+          elseif pos and nav.spot("base") and not onSpot(rs, "base") and freeIn(rs, "base") then
+            jobs.request({ kind = "park", robot = rs.addr, priority = 0 })
           end
           idleSince = now()
         end
