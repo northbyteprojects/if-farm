@@ -272,8 +272,7 @@ Columns (memory in KB, times in ms, "min" and "max" since boot or over the last 
 | --- | --- |
 | `uptime_s` | seconds since the computer started |
 | `free_kb`, `min_free_kb`, `total_kb` | free memory now, the lowest free memory seen since boot (sampled every 10 s), installed memory |
-| `used_after_gc_kb` | memory in use right after a full garbage collection: what the program really holds |
-| `gc_kb` | the Lua collector's own count |
+| `used_low_kb` | the least memory in use during that minute: about what the program really holds (OpenComputers lets no program force a garbage collection, so garbage counts until Lua frees it on its own) |
 | `components` | components the computer sees (a T1 CPU allows 8, T2 12, T3 16) |
 | `energy_pct` | the computer's energy buffer |
 | `worst_task`, `worst_task_ms` | the task with the longest single run of CPU time in the last minute |

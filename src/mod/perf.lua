@@ -16,7 +16,9 @@ local named = {}      -- name -> { n, tot, max, cpu, wn, wtot, wmax } (seconds; 
 local calls = {}      -- component type -> method -> { n, tot, max }
 local typeOf = {}     -- address -> type
 local ncalls, lastCalls, lastLineAt = 0, 0, 0
-local mem = { min = math.huge, minAt = 0, free = 0, total = 0, gc = 0, used = 0 }
+-- usedLow: the least memory in use seen since the last log line. OpenComputers gives programs no collectgarbage, so
+-- this stands in for "in use after a collection": garbage counts until Lua's own collector frees it.
+local mem = { min = math.huge, minAt = 0, free = 0, total = 0, used = 0, usedLow = nil, usedLowShown = 0 }
 local comps = { n = 0, byType = {} }
 local energy = 0
 local lag = { streak = 0, clean = 0, alerted = false }
@@ -142,7 +144,8 @@ local function sample()
   local free, total = computer.freeMemory(), computer.totalMemory()
   mem.free, mem.total = free, total
   if free < mem.min then mem.min, mem.minAt = free, t end
-  mem.gc = collectgarbage("count")
+  local inUse = total - free
+  if not mem.usedLow or inUse < mem.usedLow then mem.usedLow = inUse end
   pcall(countComponents)
   local me = computer.maxEnergy()
   energy = me > 0 and computer.energy() / me or 0
@@ -174,7 +177,7 @@ end
 
 -- ---------- the log file ----------
 
-local HEADER = "uptime_s,free_kb,min_free_kb,total_kb,used_after_gc_kb,gc_kb,components,energy_pct,worst_task,worst_task_ms,"
+local HEADER = "uptime_s,free_kb,min_free_kb,total_kb,used_low_kb,components,energy_pct,worst_task,worst_task_ms,"
   .. "lag_max_ms,poll_avg_ms,poll_max_ms,planner_avg_ms,planner_max_ms,calls_per_min,robot_min_free_kb"
 
 local function toDisk(text)
@@ -245,9 +248,10 @@ end
 
 local function line()
   local t = uptime()
-  collectgarbage("collect")     -- a minute's garbage hides what the program really holds
   local freeNow = computer.freeMemory()
   mem.used = computer.totalMemory() - freeNow
+  local low = math.min(mem.usedLow or mem.used, mem.used)
+  mem.usedLow, mem.usedLowShown = nil, low
   local worst, worstMs = "-", 0
   for name, e in pairs(rt.stats or {}) do
     if e.wmax > worstMs then worst, worstMs = name, e.wmax end
@@ -266,8 +270,8 @@ local function line()
   for _, r in ipairs(robotRows()) do
     rs[#rs + 1] = string.format("%s=%s", tostring(r.addr):sub(1, 8), r.minFree and string.format("%d", r.minFree // 1024) or "-")
   end
-  local text = string.format("%.0f,%d,%d,%d,%d,%d,%d,%.0f,%s,%.0f,%.0f,%.1f,%.0f,%.1f,%.0f,%.0f,%s\n",
-    t, mem.free // 1024, mem.min // 1024, mem.total // 1024, mem.used // 1024, mem.gc // 1, comps.n, energy * 100,
+  local text = string.format("%.0f,%d,%d,%d,%d,%d,%.0f,%s,%.0f,%.0f,%.1f,%.0f,%.1f,%.0f,%.0f,%s\n",
+    t, mem.free // 1024, mem.min // 1024, mem.total // 1024, low // 1024, comps.n, energy * 100,
     worst, worstMs, lagMax, pa, pm, qa, qm, perMin, #rs > 0 and table.concat(rs, ";") or "-")
   lines = lines + 1
   toDisk(text)
@@ -345,7 +349,8 @@ function perf.summary()
   local rs = robotRows()
   return {
     free = mem.free, total = mem.total, min = mem.min ~= math.huge and mem.min or mem.free, minAt = mem.minAt,
-    gc = mem.gc, components = comps.n, byType = comps.byType, energy = energy,
+    usedLow = mem.usedLowShown > 0 and math.min(mem.usedLowShown, mem.usedLow or math.huge) or mem.usedLow,
+    components = comps.n, byType = comps.byType, energy = energy,
     worstTask = worst, worstMs = worstMs * 1000,
     pollAvg = p and p.n > 0 and p.tot / p.n * 1000 or 0, pollMax = p and p.max * 1000 or 0,
     lagMax = late.max * 1000, calls = ncalls, robots = rs,

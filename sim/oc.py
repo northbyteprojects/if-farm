@@ -178,10 +178,7 @@ env.coroutine = co
 env.os = { time = function(t) if t then return os.time(t) end return H.epoch() end,
            clock = function() return H.uptime() end, date = os.date, difftime = os.difftime }
 env.debug = { traceback = traceback, getinfo = getinfo }
-env.collectgarbage = function(opt, ...)
-  if opt == nil or opt == "collect" or opt == "count" then return collectgarbage(opt, ...) end
-  rawerror("collectgarbage: only collect and count are allowed", 2)
-end
+-- no collectgarbage: OpenComputers' sandbox does not give it to programs (a call is "attempt to call a nil value")
 env.load = function(chunk, name, mode, ...)
   local e = env
   if select("#", ...) > 0 then e = (...) end

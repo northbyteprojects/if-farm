@@ -259,14 +259,15 @@ ran against their due time).
 ```lua
 perf.time(name, fn, ...)   -- fn(...), results unchanged (nils kept); keeps count/total/max real time and CPU per name
 perf.mark(name, seconds)   -- the same for a time measured elsewhere
-perf.summary() -> table    -- free, total, min, gc, components, worstTask, worstMs, pollAvg/pollMax, lagMax, calls, robots
+perf.summary() -> table    -- free, total, min, usedLow, components, worstTask, worstMs, pollAvg/pollMax, lagMax, calls, robots
 ```
 
 Used around `stock.poll`, `farms.tick`, `planner.pass` (main.lua), `nav.route` (nav.lua) and the UI redraw. perf also
 replaces `component.invoke` with a wrapper that counts calls per component type and method and takes the real-time delta
 (`component.proxy` too, only if proxy methods do not go through `component.invoke`; `fs.lua` looks `component.invoke` up
-at call time for this reason). Every 10 s it samples memory, energy and the component list; every minute it runs a full
-garbage collection and appends a line to `/ifarm/perf.log` (columns in INSTALL.md, "Performance log"). Alerts
+at call time for this reason). Every 10 s it samples memory, energy and the component list; every minute it appends a
+line to `/ifarm/perf.log` (columns in INSTALL.md, "Performance log"). OpenComputers' sandbox has no `collectgarbage`
+(the simulator leaves it out too), so `used_low_kb` is the least memory in use among that minute's samples. Alerts
 `perf:memory` (free below 15% of total, cleared at 20%) and `perf:lag` (timers over 2 s late in three samples in a row).
 Robots add `free`, `total` and `minFree` (bytes) to their status message; `robots.get` returns them as `free`, `total`,
 `minFree`. Everything in perf is pcall-guarded: a perf failure never reaches the caller.
@@ -506,6 +507,13 @@ scenario in `sim/scenarios/` and prints PASS/FAIL per scenario.
   `farm.exportBus`, `farm.exportSide`, `farm.exportSlots`, `farm.exportPerCall` (see the header of stock_ae2.lua).
   `stock.send` may return a third value, the number actually moved; farms only retries the rest.
 - **Maintenance job:** two toolbox clicks before tape (a shared hatch gives each fix to one controller).
+- **Quiet disk:** `store.flush` skips the write when the serialized state equals the text last written or read (kept
+  up to 64 KB), so an idle controller does not rewrite `state.lua` (each write plays the hard-disk sound).
+- **Frames through video memory:** `screen.refresh` allocates a page the size of the screen when the GPU has video
+  memory (OpenComputers 1.7.5+; a Tier 3 card holds 3 screens); `ui.draw` wraps each frame in
+  `screen.beginFrame()` / `screen.endFrame()`, which draw into that page and `bitblt` it to the screen at once (a
+  full 160 x 50 redraw straight to the screen takes more than a tick and flashes). Without video memory frames draw
+  directly. The editor (page 7) always draws directly.
 - **Extra functions** beyond the contract (`farms.clearFault`, `robots.rebootAll`, `robots.unregistered`,
   `config.crop`, ...) are documented in each module's header.
 

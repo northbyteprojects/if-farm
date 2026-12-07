@@ -1042,8 +1042,8 @@ local function setupLines(w)
   if okf and type(pf) == "table" then
     local function kb(b) return string.format("%d KB", (tonumber(b) or 0) // 1024) end
     local pct = (pf.total or 0) > 0 and (pf.free * 100 // pf.total) or 0
-    add(string.format("  Memory free %s of %s (%d%%), lowest %s, GC %s", kb(pf.free), kb(pf.total), pct, kb(pf.min),
-      kb((pf.gc or 0) * 1024)), pct < 15 and c.warn or nil)
+    add(string.format("  Memory free %s of %s (%d%%), lowest free %s, least in use %s", kb(pf.free), kb(pf.total), pct,
+      kb(pf.min), kb(pf.usedLow)), pct < 15 and c.warn or nil)
     local n = pf.components or 0
     add(string.format("  Components %d: %s; 16 max with a T3 CPU", n,
       n <= 8 and "fits a T1 CPU (8)" or n <= 12 and "needs a T2 CPU or better (12)" or n <= 16 and "needs a T3 CPU (16)"
@@ -1243,8 +1243,7 @@ local PAGES = {
   { draw = drawConfigPage, help = "Enter opens the editor" },
 }
 
-function draw()
-  if not S.started or editor.isOpen() then return end
+local function drawFrame()
   local w, h = screen.size()
   if S.wasEditor then screen.clear(); S.wasEditor = false end
   local c = screen.c
@@ -1265,6 +1264,15 @@ function draw()
   local ok, err = pcall(pg.draw, 3, h - 1, w)
   if not ok then screen.text(2, 4, "page error: " .. tostring(err), c.err) end
   drawFooter(w, h, type(pg.help) == "function" and pg.help() or pg.help)
+end
+
+-- one frame: drawn off-screen when the GPU has video memory, then shown at once
+function draw()
+  if not S.started or editor.isOpen() then return end
+  screen.beginFrame()
+  local ok, err = pcall(drawFrame)
+  screen.endFrame()
+  if not ok then error(err, 0) end
 end
 
 local function switchPage(n)

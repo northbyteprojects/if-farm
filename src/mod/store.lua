@@ -6,12 +6,19 @@ local store = {}
 local PATH = "/ifarm/state.lua"
 local state = {}
 local dirty = false
+-- the text last written (or read): an unchanged state is not written again, so the disk stays quiet (every write
+-- plays the hard-disk sound). Only kept up to this size; a bigger state is written whenever it is marked changed.
+local KEEP_TEXT = 64 * 1024
+local lastText
 
 local function try(path)
   local text = rt.fs:read(path)
   if not text then return nil end
   local v = util.unserialize(text)
-  if type(v) == "table" then return v end
+  if type(v) == "table" then
+    if path == PATH and #text <= KEEP_TEXT then lastText = text end
+    return v
+  end
 end
 
 function store.init()
@@ -47,11 +54,13 @@ function store.flush()
     log.error("store: cannot serialise state: %s", tostring(text))
     return nil, text
   end
+  if text == lastText then dirty = false return true end
   local done, err = rt.fs:writeAtomic(PATH, text)
   if not done then
     log.error("store: cannot save state: %s", tostring(err))
     return nil, err
   end
+  lastText = #text <= KEEP_TEXT and text or nil
   dirty = false
   return true
 end

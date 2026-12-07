@@ -330,20 +330,90 @@ class Screen(Component):
     def m_isTouchModeInverted(self): return False
 
 
+class VBuffer:
+    """A video memory page: same cell layout as a Screen."""
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.chars = [[" "] * w for _ in range(h)]
+        self.fg = [[0xFFFFFF] * w for _ in range(h)]
+        self.bg = [[0x000000] * w for _ in range(h)]
+
+
 class Gpu(Component):
     type = "gpu"
+    VRAM_TIERS = 3                         # OpenComputers.cfg gpu.vramSizes for a tier 3 card: 3 x max resolution
 
-    def __init__(self, max_w=160, max_h=50, max_depth=8, address=None):
+    def __init__(self, max_w=160, max_h=50, max_depth=8, address=None, vram=True):
         super().__init__(address)
         self.max_w, self.max_h, self.max_depth = max_w, max_h, max_depth
         self.screen_addr = None
         self.fg, self.bg = 0xFFFFFF, 0x000000
         self.depth = max_depth
+        self.vram = vram                   # False: a GPU without the video memory API (older OpenComputers)
+        self.buffers, self.active, self.next_buf = {}, 0, 1
+        self.bitblts = 0
+        if not vram:
+            for n in ("m_allocateBuffer", "m_freeBuffer", "m_setActiveBuffer", "m_getActiveBuffer", "m_bitblt",
+                      "m_totalMemory", "m_freeMemory", "m_buffers"):
+                setattr(self, n, None)
 
-    def _scr(self):
+    def _screen(self):
         scr = self.machine.components.get(self.screen_addr) if self.screen_addr else None
         if scr is None: raise OCError("no screen")
         return scr
+
+    def _scr(self):
+        """Where set / fill / get / copy go: the active video memory page, else the bound screen."""
+        if self.active: return self.buffers[self.active]
+        return self._screen()
+
+    # ---- video memory
+    def _vram_total(self): return self.max_w * self.max_h * self.VRAM_TIERS
+    def _vram_used(self): return sum(v.w * v.h for v in self.buffers.values())
+    def m_totalMemory(self): return self._vram_total()
+    def m_freeMemory(self): return self._vram_total() - self._vram_used()
+    def m_buffers(self): return sorted(self.buffers)
+    def m_getActiveBuffer(self): return self.active
+
+    def m_allocateBuffer(self, *a):
+        w = arg_int(a, 1, self.max_w)
+        h = arg_int(a, 2, self.max_h)
+        if w < 1 or h < 1: raise OCError("invalid page dimensions")
+        if w * h > self.m_freeMemory(): return (None, b"not enough video memory")
+        i = self.next_buf
+        self.next_buf += 1
+        self.buffers[i] = VBuffer(w, h)
+        return i
+
+    def m_freeBuffer(self, *a):
+        i = arg_int(a, 1, self.active)
+        if i not in self.buffers: return (None, b"no buffer at index")
+        del self.buffers[i]
+        if self.active == i: self.active = 0
+        return True
+
+    def m_setActiveBuffer(self, *a):
+        i = arg_int(a, 1)
+        if i != 0 and i not in self.buffers: return (None, b"invalid buffer index")
+        old, self.active = self.active, i
+        return old
+
+    def m_bitblt(self, *a):
+        dst = arg_int(a, 1, 0)
+        col, row = arg_int(a, 2, 1), arg_int(a, 3, 1)
+        src = arg_int(a, 6, self.active)
+        sb = self.buffers.get(src) if src else self._screen()
+        db = self.buffers.get(dst) if dst else self._screen()
+        if sb is None or db is None: raise OCError("invalid buffer index")
+        w, h = arg_int(a, 4, sb.w), arg_int(a, 5, sb.h)
+        fc, fr = arg_int(a, 7, 1), arg_int(a, 8, 1)
+        for y in range(h):
+            for x in range(w):
+                sx, sy, dx, dy = fc - 1 + x, fr - 1 + y, col - 1 + x, row - 1 + y
+                if 0 <= sx < sb.w and 0 <= sy < sb.h and 0 <= dx < db.w and 0 <= dy < db.h:
+                    db.chars[dy][dx], db.fg[dy][dx], db.bg[dy][dx] = sb.chars[sy][sx], sb.fg[sy][sx], sb.bg[sy][sx]
+        self.bitblts += 1
+        return True
 
     def m_bind(self, *a):
         addr = arg_str(a, 1)
@@ -364,16 +434,16 @@ class Gpu(Component):
         self.depth = arg_int(a, 1)
         return old
     def m_getResolution(self):
-        sc = self._scr()
+        sc = self._screen()
         return (sc.w, sc.h)
     m_getViewport = m_getResolution
 
     def m_maxResolution(self):
-        sc = self._scr()
+        sc = self._screen()
         return (min(self.max_w, sc.max_w), min(self.max_h, sc.max_h))
 
     def m_setResolution(self, *a):
-        sc = self._scr()
+        sc = self._screen()
         w, h = arg_int(a, 1), arg_int(a, 2)
         if w < 1 or h < 1 or w > min(self.max_w, sc.max_w) or h > min(self.max_h, sc.max_h):
             raise OCError("unsupported resolution")

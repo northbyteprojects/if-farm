@@ -1,5 +1,8 @@
 -- GPU helpers shared by the status screen and the editor. ASCII drawing only, so any screen font works.
--- Everything draws straight to the bound GPU; pages redraw their whole body, there is no dirty tracking.
+-- Pages redraw their whole body. With video memory (OpenComputers 1.7.5+, Tier 3 card: 3 screens' worth) a frame is
+-- drawn off-screen between screen.beginFrame() and screen.endFrame() and copied in one bitblt, so the screen never
+-- shows the half-drawn frame (a full redraw directly to the screen takes more than a tick: it flashes). Without
+-- video memory everything draws straight to the screen.
 local screen = {}
 
 local ulen = (unicode and unicode.len) or string.len
@@ -7,6 +10,7 @@ local usub = (unicode and unicode.sub) or string.sub
 
 local gpu, W, H, depth = nil, 80, 25, 1
 local curFg, curBg
+local vbuf                    -- video memory page holding the frame, or nil (draw straight to the screen)
 
 -- Colour sets by colour depth. Tier 2 (4 bit) gets few, well separated colours; depth 1 is black and white
 -- with inverse video for highlights.
@@ -50,8 +54,30 @@ function screen.refresh()
   depth = (d >= 8 and 8) or (d >= 4 and 4) or 1
   screen.c = SETS[depth]
   curFg, curBg = nil, nil
+  -- a frame page the size of the screen (a new one after a resize)
+  if vbuf then pcall(gpu.setActiveBuffer, 0) pcall(gpu.freeBuffer, vbuf) vbuf = nil end
+  if gpu.allocateBuffer then
+    local ok, b = pcall(gpu.allocateBuffer, W, H)
+    if ok and type(b) == "number" and b > 0 then vbuf = b end
+  end
   return true
 end
+
+-- Draw the next frame off-screen (no-op without video memory).
+function screen.beginFrame()
+  if vbuf and pcall(gpu.setActiveBuffer, vbuf) then curFg, curBg = nil, nil end
+end
+
+-- Show the frame: copy it to the screen in one go.
+function screen.endFrame()
+  if not vbuf then return end
+  pcall(gpu.setActiveBuffer, 0)
+  curFg, curBg = nil, nil
+  local ok = pcall(gpu.bitblt, 0, 1, 1, W, H, vbuf, 1, 1)
+  if not ok then pcall(gpu.freeBuffer, vbuf) vbuf = nil end     -- broken page: draw directly from now on
+end
+
+function screen.buffered() return vbuf ~= nil end
 
 function screen.size() return W, H end
 function screen.depth() return depth end

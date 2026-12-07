@@ -1,4 +1,4 @@
-version 8ad8708
+version f86c092
 config.example.lua 10044
 data/crops.lua 107833
 eeprom/main.lua 4478
@@ -10,7 +10,7 @@ src/lib/fs.lua 3037
 src/lib/inflate.lua 5198
 src/lib/nbt.lua 1870
 src/lib/rt.lua 10561
-src/lib/screen.lua 8372
+src/lib/screen.lua 9644
 src/lib/util.lua 5877
 src/main.lua 5355
 src/mod/config.lua 33042
@@ -21,15 +21,15 @@ src/mod/jobs.lua 50105
 src/mod/log.lua 2716
 src/mod/maint.lua 5677
 src/mod/nav.lua 8225
-src/mod/perf.lua 13082
+src/mod/perf.lua 13467
 src/mod/planner.lua 15376
 src/mod/robots.lua 11380
 src/mod/seeds.lua 6523
 src/mod/stock.lua 1908
 src/mod/stock_ae2.lua 13919
 src/mod/stock_lp.lua 8781
-src/mod/store.lua 1546
+src/mod/store.lua 1997
 src/mod/supplies.lua 3186
-src/mod/ui.lua 54835
+src/mod/ui.lua 55066
 src/mod/update.lua 4502
 src/robot/agent.lua 20509
