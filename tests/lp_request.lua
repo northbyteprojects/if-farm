@@ -29,7 +29,8 @@ if args[1] == "id" or not args[1] then
   t.close() return
 end
 
-local uuid, text, amount = args[1], args[2], tonumber(args[3] or "1")
+-- a float: Lua 5.3 passes whole numbers to Java as Long, and makeRequest only accepts Double
+local uuid, text, amount = args[1], args[2], (tonumber(args[3] or "1") or 1) * 1.0
 
 -- If the target pipe is itself cabled to the computer (the plan: one cabled request pipe per farm), use it directly.
 -- Otherwise reach it through another cabled pipe, which needs the CC Remote Control Upgrade (no recipe in GTNH).

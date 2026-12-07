@@ -11,7 +11,7 @@ local t = dofile(require("shell").resolve("tlib.lua"))
 local component = require("component")
 local filter = ({...})[1]
 
-t.open("lp_stock")
+t.open(filter and ("lp_stock_" .. filter:gsub("%W", "")) or "lp_stock")   -- a filtered run keeps the full list
 
 local pipes = t.lppipes()
 if #pipes == 0 then
