@@ -513,6 +513,12 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   on the controller's top face (mode "1 issue", frequency 1) and an Advanced Redstone Receiver (External) on an HV hull
   touching the computer case: replacing the maintenance hatch turned the computer's redstone input on. Replacing the
   hatch (all 6 problems) also switched the farm off, which is how the shutdown rule above was found.
+- **15.13 detection passed** (7 Dec 2026). Wireless Activity Detector on a hidden controller face, mode "Machine
+  enabled", inverted, frequency 2, to a second receiver on another hull touching the case: switching the farm off with
+  a mallet turned that input to 15, switching it on turned it back to 0. (The robot restart is still to test.)
+- **15.3 passed** (7 Dec 2026). With a once-zoomed map, `getRange()` = 128. `getPosition()` gives map-relative block
+  centres (x.5, y.5, z.5). A move into a block fails with "solid" and changes nothing. Flying stops at 8 blocks above
+  the ground ("impossible move"), as `limitFlightHeight=8` says, so routes may climb at most 8 above the surface below.
 
 ---
 
