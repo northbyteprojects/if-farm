@@ -59,6 +59,7 @@ Search each name in the creative inventory (or NEI) and take the amount shown.
 | Inventory Controller Upgrade | 1 |
 | Navigation Upgrade | 1 |
 | Empty Map | 1 |
+| Paper (to zoom the map out, Part 3) | 8 per zoom |
 | Charger | 1 |
 | Lever | 1 |
 
@@ -153,10 +154,22 @@ Always `cd /home` before running a test (after a reboot the shell starts in `/ho
 
 ## Part 3. Making the robot's map and navigation upgrade
 
-1. Stand in the middle of the area the robot will work in (between the computer and the farms).
-2. Hold the **Empty Map** and right-click the air. It becomes a filled **Map** of the area around you.
-3. Open a crafting table. Put the **Navigation Upgrade** and the filled **Map** anywhere in the grid (it is a shapeless
-   recipe) and take the Navigation Upgrade out. It now works inside the map's area.
+The upgrade only works inside the map's area: `getPosition` answers "out of range" anywhere else. A new map covers a
+fixed 128 × 128 square of the world grid (64 blocks each way from its centre), so it can't be moved to fit the base.
+Only the robot's position matters, not the computer's: the map has to cover everywhere the robot goes (charger, chests,
+farms).
+
+1. Stand where the robot will mostly work. Hold the **Empty Map** and right-click the air. It becomes a filled **Map**
+   of the 128 × 128 square you are in.
+2. If the farms, charger or robot's path reach past that square, zoom the map out: in a crafting table put the filled
+   Map in the centre slot and **8 Paper** around it, and take the map out. Each zoom doubles the size around the
+   **same centre**: once covers 128 blocks each way (256 × 256), twice 256 each way, up to 4 times. Zoom until it covers
+   everything; you don't need to open or fill in the zoomed map.
+3. Put the **Navigation Upgrade** and the (zoomed) **Map** anywhere in the crafting grid (shapeless) and take the
+   Navigation Upgrade out.
+
+Later, every robot will need a copy of the same map, so they all share one set of coordinates (copy a map with an Empty
+Map in a crafting table).
 
 ---
 
