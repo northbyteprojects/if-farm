@@ -10,7 +10,7 @@ Small scripts that check, in a creative world, the things the plan relies on but
 | Script | Runs on | Test |
 |---|---|---|
 | `get` | either | Downloads (or updates) all the scripts from GitHub |
-| `go` | robot | Drives the robot (`go f 3 l f 2`); never break a robot in creative mode, it drops nothing |
+| `drive` | robot | Drives the robot (`drive f 3 l f 2`); never break a robot in creative mode, it drops nothing |
 | `ifmode` | robot | A robot cycling a farm's mode with a screwdriver (passed) |
 | `lp_stock` | computer | 15.1: Logistics Pipes item list, true drawer counts, seeds told apart |
 | `lp_request` | computer | 15.2: requesting items into a farm's input bus through its cabled request pipe |

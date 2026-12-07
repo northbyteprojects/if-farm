@@ -6,7 +6,7 @@ local internet = require("internet")
 local shell = require("shell")
 
 local BASE = "https://raw.githubusercontent.com/northbyteprojects/if-farm/main/tests/"
-local FILES = {"get.lua", "tlib.lua", "setgist.lua", "go.lua", "ifmode.lua", "lp_stock.lua", "lp_request.lua", "robot_nav.lua",
+local FILES = {"get.lua", "tlib.lua", "setgist.lua", "drive.lua", "ifmode.lua", "lp_stock.lua", "lp_request.lua", "robot_nav.lua",
                "robot_inv.lua", "robot_maint.lua", "transposer.lua", "net_fetch.lua", "redstone_watch.lua"}
 
 for _, name in ipairs(FILES) do

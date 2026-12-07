@@ -214,7 +214,7 @@ The robot needs OpenOS on its own hard disk, installed using the main computer.
 ## Part 6. Placing the robot and its charger
 
 1. Place the robot on the ground near the computer, inside the map area, with a clear path to the farms. (It faces the
-   way you face when you place it.) From here on, move it only with the `go` script (Part 10).
+   way you face when you place it.) From here on, move it only with the `drive` script (Part 10).
 2. Place the **Charger** touching the robot, and connect the Charger to the Power Converter / Capacitors with OC Cable.
 3. Place the **Lever** on the Charger and switch it on. A Charger only works with a redstone signal.
 4. Right-click the robot to open it, and press its power button. Its screen shows OpenOS starting.
@@ -364,9 +364,9 @@ hatch changes nothing, and a newly placed controller starts with all 6 problems 
    before you finish, just start it again; the previous log is kept as `redstone_watch.prev.txt`.)
 
 *Fixing it with the robot.* **Never break the robot to move it: in creative mode a broken block drops nothing, so the
-robot would be gone.** Move it with the `go` script, for example `go f 3 l f 2` (forward 3, turn left, forward 2);
-`go` with nothing after it lists the moves and prints what's in front ("In front: solid" when it faces a block).
-Robots can fly up to 8 blocks above the ground, so `go u 2` lifts it to a hatch higher up.
+robot would be gone.** Move it with the `drive` script, for example `drive f 3 l f 2` (forward 3, turn left, forward 2);
+`drive` with nothing after it lists the moves and prints what's in front ("In front: solid" when it faces a block).
+Robots can fly up to 8 blocks above the ground, so `drive u 2` lifts it to a hatch higher up. (Not `go`: that is a different, built-in robot command.)
 
 6. Drive the robot so it is directly in front of the **Maintenance Hatch's front face** (the face with the hatch's
    picture), facing it.
