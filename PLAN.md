@@ -124,7 +124,8 @@ farms. Each controller still has its own click spot.
 
 ### Robot base
 
-- One Charger, with a redstone signal. Up to 5 robots charge at once; more wait their turn.
+- One Charger, with a redstone signal. Up to 4 robots charge at once (the other two faces take the power cable and
+  the lever); more wait their turn.
 - A **toolbox charger** (GT Battery Charger): the shared pool of toolboxes. Starts with 1; put another toolbox in
   and the system uses it too.
 - A supply chest: screwdrivers, soft mallets, duct tape. A transposer touching it lets the main computer count
@@ -557,6 +558,11 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   which farm and what the toolbox lacked.
 - **15.9 passed** (7 Dec 2026, reported). Two HV energy hatches per farm, with the fertiliser upgrade and growth
   accelerator, all HV: the farm keeps running. Two HV energy hatches per farm is the standard build.
+- **15.10 settled from the code** (7 Dec 2026; robots start full, so the in-game check couldn't show it). The
+  Charger (`li.cil.oc.common.tileentity.Charger`) collects every robot on its 6 sides (`updateConnectors`, once a
+  second) and each tick gives each of them the same charge (`chargerChargeRate=100` x speed from the redstone level),
+  while its network has power. The faces used by the power cable and the lever take two sides, so up to 4 robots
+  charge at once.
 
 ### Robot clicks name the face (`li.cil.oc.server.component.Agent.use`)
 
