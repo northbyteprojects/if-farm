@@ -538,6 +538,12 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   `GT.ToolStats` (materials, `MaxDamage`, wear once used) and charge; solder count; the battery's `GT.ItemCharge`. OC
   also reports the toolbox's own `charge`/`maxCharge` as its battery's charge, so battery level needs no NBT parsing.
   Toolbox slots seen: 0, 1, 2, 3 tools, 4 solder, 7 battery, 8, 9 tools, 10 soldering iron.
+- **15.5 toolbox part passed** (7 Dec 2026), once the click named the near face. One toolbox click on a farm with
+  all 6 problems used every tool: battery 100,000 -> 89,700 EU (soldering iron 10,000, so about 100 EU for each of
+  the electric wrench, screwdriver and jackhammer, which took no wear), 1 solder, and 100 damage each on the soft
+  mallet (12,800 max, so about 128 fixes) and the crowbar (41,500 max, about 415). The maintenance signal went off
+  and stayed off while the farm was still switched off. So a full fix costs about 10,300 EU: a 100,000 EU battery
+  does about 9.
 
 ### Robot clicks name the face (`li.cil.oc.server.component.Agent.use`)
 
