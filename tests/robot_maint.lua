@@ -6,7 +6,7 @@
 -- all 6 problems, so break and replace the hatch to get problems to fix. Open the hatch GUI (or look at the
 -- controller with a scanner) before and after each run.
 --
--- Usage:  robot_maint toolbox    click once with the toolbox
+-- Usage:  robot_maint toolbox    click once with the toolbox (on the hatch face that looks at the robot)
 --         robot_maint tape       click once with duct tape
 -- The robot puts its screwdriver back in its hand afterwards.
 
@@ -42,7 +42,10 @@ t.log("Using slot " .. slot .. ": " .. tostring(before.size) .. " x " .. tostrin
 robot.select(slot)
 local ok, err = ic.equip()              -- swap: the toolbox/tape goes to the hand, the screwdriver to this slot
 if not ok then t.log("equip failed: " .. tostring(err)) t.close() return end
-local used, how = robot.use(sides.front)
+-- Click the face of the hatch that looks at the robot (sides.back, relative to the robot). Without that second
+-- argument OpenComputers reports the click on the block's far face or its sides, never the near one, and the hatch
+-- only accepts clicks on its front.
+local used, how = component.robot.use(sides.front, sides.back)
 t.log("Click: " .. tostring(used) .. " (" .. tostring(how) .. ")")
 ic.equip()                              -- swap back
 local after = ic.getStackInInternalSlot(slot)

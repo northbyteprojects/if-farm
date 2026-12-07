@@ -10,6 +10,7 @@
 --         ifmode 1 sneak    one click while sneaking (only for comparison; a plain click is what we want)
 
 local robot = require("robot")
+local component = require("component")
 local sides = require("sides")
 
 local args = {...}
@@ -37,7 +38,8 @@ if d0 == nil and tostring(why0):find("no tool") then
 end
 
 for i = 1, clicks do
-  local ok, why = robot.use(sides.front, sneak)
+  -- sides.back = the face of the controller that looks at the robot (OpenComputers never picks it by itself)
+  local ok, why = component.robot.use(sides.front, sides.back, sneak)
   print(string.format("Click %d: %s (%s)", i, tostring(ok), tostring(why)))
   if i < clicks then os.sleep(2) end
 end
