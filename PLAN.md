@@ -468,6 +468,16 @@ Each phase ends with a test in the creative world before the next starts.
 
 I'll write a small script for each, like `tests/ifmode.lua`.
 
+### Results so far
+
+- **15.1 passed** (7 Dec 2026). `getPipe()` first, then `getAvailableItems()`: 200 Cobblestone in a drawer reads as
+  200; seeds of two crops come back as separate items, each with its NBT (`crop`, `gr`, `ga`, `re`, `scan`). Every LP
+  pipe or chassis an OC cable touches becomes a component (a chassis has no item methods), so cables must touch only
+  the request pipes, to save component slots.
+- **15.2 passed** (7 Dec 2026). `makeRequest(item, amount)` on the farm's cabled request pipe delivered 8 seeds into
+  the input bus and returned `"DONE"` plus the list of requested resources. The amount must be a Lua float (`n * 1.0`):
+  Lua 5.3 passes whole numbers to Java as Long, and Logistics Pipes only has a Double overload.
+
 ---
 
 ## 16. Decisions
