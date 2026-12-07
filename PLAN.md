@@ -539,6 +539,14 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   also reports the toolbox's own `charge`/`maxCharge` as its battery's charge, so battery level needs no NBT parsing.
   Toolbox slots seen: 0, 1, 2, 3 tools, 4 solder, 7 battery, 8, 9 tools, 10 soldering iron.
 
+### Robot clicks name the face (`li.cil.oc.server.component.Agent.use`)
+
+`robot.use(sides.front)` clicks the block in front but reports the click on that block's **far** face, then tries its
+side faces; it never reports the face the robot looks at unless that face is given as the second argument
+(relative to the robot). The maintenance hatch only accepts its front face, so every robot click is
+`component.robot.use(sides.front, sides.back)` (the OpenOS `robot.use` wrapper has no face argument). Found in test
+15.5: an empty-handed click returned false until the face was named.
+
 ### Toolbox charging and tools (`MTEHatchMaintenance`, `MTEBasicBatteryBuffer`, `ItemGTToolbox`)
 
 - A GT Battery Charger charges a whole toolbox (seen in game). It takes any electric item of its tier into an empty
