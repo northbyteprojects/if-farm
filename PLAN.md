@@ -465,8 +465,26 @@ Each phase ends with a test in the creative world before the next starts.
 | 15.10 | Several robots charging at one Charger | Base layout |
 | 15.11 | A Wireless Maintenance Detector on a hidden controller face, and an Advanced Redstone Receiver on its frequency, light a bundled cable colour the main computer reads | Maintenance detection |
 | 15.12 | A transposer counts the supply chest | Supply alerts |
+| 15.13 | A robot with a soft mallet (mode "enable only") restarts a farm that shut itself down; a Wireless Activity Detector (mode "Machine enabled", inverted) on a hidden controller face signals the shutdown | Restarting stopped farms |
 
 I'll write a small script for each, like `tests/ifmode.lua`.
+
+### Farms that switch themselves off (`MTEMultiBlockBase`, `BaseMetaTileEntity`)
+
+A multiblock calls `stopMachine`, which also calls `disableWorking()`, in three cases: all 6 maintenance problems at
+once (`getRepairStatus() == 0`), power loss (energy hatch can't supply the recipe), or an incomplete structure. It
+then stays off until re-enabled, even after the cause is fixed. Running out of water or enriched fertiliser does NOT
+switch it off: the recipe check just fails and retries. Each maintenance problem costs 10% efficiency before that; a
+new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one per 80 hours of running.
+
+- **Restart:** a soft mallet click on the controller. Its tool mode 1 always enables and never disables
+  (`BaseMetaTileEntity`, `sSoftMalletList`), so a robot can click any farm safely. Uses 1 durability.
+- **Detect:** a Wireless Activity Detector cover on a hidden controller face (placed with the grid click like the
+  maintenance cover), mode "Machine enabled", inverted: signal 15 when the farm is switched off. It goes to an Advanced
+  Redstone Receiver and a bundled colour, like the maintenance signal (so up to 2 colours per farm).
+- The system restarts a farm after a maintenance fix or power return, and alerts on repeated power-loss shutdowns.
+- (Computronics' adapter driver also has `setWorkAllowed`, but an adapter needs the controller's only free face,
+  which the robot uses.)
 
 ### Results so far
 
