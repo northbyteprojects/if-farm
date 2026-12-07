@@ -1,0 +1,1000 @@
+-- jobs: the job queue, dispatch to robots, preemption between steps, tool handling (ARCHITECTURE.md "Jobs",
+-- PLAN.md sections 7 and 8).
+--
+-- A job is a list of steps run by one robot. Steps are plain data so the queue survives a reboot (store.jobs):
+--   { "tools", need = { "screwdriver", "mallet", "tape" } }   make sure the robot carries these (supply chest if not)
+--   { "goto", spot = "click:F1" }                             fly there and face the spot's direction
+--   { "click", tool = "screwdriver", spot = "click:F1", n = 1 }
+--   { "getToolbox" } / { "returnToolbox", unlessQueued = true }
+--   { "fetch", item = "screwdriver" }
+--   { "charge" }
+--   { "check", name = "maintClear" | "farmOn", farm = F, wait = 5, skip = n, failAlert = true, redoTo = i, maxRedo = n }
+-- A click step goes to its spot first when the robot is not there, so a job preempted between steps resumes cleanly.
+
+local util = require("util")
+local store = require("store")
+local nav = require("nav")
+local robots = require("robots")
+
+local jobs = {}
+
+local MAINT_PRIO = 1e9        -- math.huge cannot be stored; anything >= this counts as maintenance
+local CHARGE_PRIO = 5e8       -- a charge job for a low robot: before everything but maintenance
+local LOW_ENERGY = 0.30
+local CRIT_ENERGY = 0.10      -- below this even maintenance waits for the Charger
+local CHARGE_DONE = 0.95
+local CHARGE_TIMEOUT = 900
+local MAX_REPLAN = 5
+local TOOLBOX_WAIT = 600      -- seconds a maintenance job waits for a toolbox to come back before using tape alone
+local SETTLE = 5              -- seconds after a click before the signal is read again
+local MODES = { input = 0, farm = 1, output = 2 }
+local HISTORY = 20
+
+local cfg, S
+local rstates = {}            -- [robot address] = in-memory state of its runner
+local manualMode = false
+
+local function now() return rt.now() end
+local function short(a) return tostring(a):sub(1, 8) end
+
+local function config()
+  if not cfg then cfg = require("config").get() end
+  return cfg
+end
+
+local function load()
+  if S then return end
+  S = store.get("jobs")
+  if type(S) ~= "table" then S = {} store.set("jobs", S) end
+  S.nextId = S.nextId or 1
+  S.list = S.list or {}
+  S.history = S.history or {}
+  -- what was running when the main computer stopped goes back in the queue, remembering where it was
+  for _, j in ipairs(S.list) do
+    if j.status == "running" then j.status = "queued" j.resumed = true end
+  end
+end
+
+local function save() store.set("jobs", S) end
+
+function jobs.init(c)
+  cfg = c
+  load()
+  rt.on("config_reloaded", function() cfg = require("config").get() end)
+end
+
+local function farmCfg(name)
+  for _, f in ipairs(config().farms or {}) do if f.name == name then return f end end
+end
+
+local function registeredRobots()
+  return (config().robots) or {}
+end
+
+-- ---------- step lists ----------
+local function modeDelta(from, to)
+  if MODES[from] == nil or MODES[to] == nil then return 1 end
+  return (MODES[to] - MODES[from]) % 3
+end
+
+local function buildSteps(job)
+  local steps = {}
+  local function add(s) steps[#steps + 1] = s return #steps end
+  if job.kind == "click" then
+    local n = modeDelta(job.from, job.to)
+    if n > 0 then
+      local spot = "click:" .. job.farm
+      add({ "tools", need = { "screwdriver" } })
+      add({ "goto", spot = spot })
+      add({ "click", tool = "screwdriver", spot = spot, n = n })
+    end
+  elseif job.kind == "restart" then
+    local spot = "click:" .. job.farm
+    add({ "tools", need = { "mallet" } })
+    add({ "goto", spot = spot })
+    add({ "click", tool = "mallet", spot = spot })
+    add({ "check", name = "farmOn", farm = job.farm, wait = SETTLE, failAlert = true })
+  elseif job.kind == "maint" then
+    local spot = "maint:" .. job.group
+    add({ "tools", need = { "tape", "mallet" } })
+    add({ "getToolbox" })
+    add({ "goto", spot = spot })
+    local boxClick = add({ "click", tool = "toolbox", spot = spot })
+    add({ "check", name = "maintClear", wait = SETTLE, skip = 4 })
+    -- a shared hatch gives each fix to one controller: when both farms needed the same tool, a second toolbox
+    -- click fixes the other one. Tape (and its alert) only if that still leaves the signal on.
+    add({ "click", tool = "toolbox", spot = spot })
+    add({ "check", name = "maintClear", wait = SETTLE, skip = 2 })
+    add({ "click", tool = "tape", spot = spot })
+    add({ "check", name = "maintClear", wait = SETTLE })
+    local g = (config().maintGroups or {})[job.group] or {}
+    for _, f in ipairs(g.farms or {}) do
+      add({ "check", name = "farmOn", farm = f, skip = 3 })
+      add({ "goto", spot = "click:" .. f })
+      add({ "click", tool = "mallet", spot = "click:" .. f })
+      add({ "check", name = "farmOn", farm = f, wait = SETTLE, failAlert = true })
+    end
+    -- a shared hatch hands each fix to whichever controller ticks first: go again while the signal stays on
+    add({ "check", name = "maintClear", wait = 2, failAlert = true, redoTo = boxClick, maxRedo = 2 })
+    add({ "returnToolbox", unlessQueued = true })
+  elseif job.kind == "charge" then
+    add({ "goto", spot = "charger" })
+    add({ "charge" })
+  elseif job.kind == "fetch" then
+    add({ "goto", spot = "supply" })
+    add({ "fetch", item = job.item })
+  end
+  return steps
+end
+
+local function describe(job)
+  if job.kind == "click" then
+    return string.format("%s: switch %s -> %s", job.farm, tostring(job.from or "?"), tostring(job.to or "?"))
+  elseif job.kind == "restart" then return job.farm .. ": switch on with a soft mallet"
+  elseif job.kind == "maint" then return "maintenance " .. tostring(job.group)
+  elseif job.kind == "charge" then return "charge"
+  elseif job.kind == "fetch" then return "fetch " .. tostring(job.item) end
+  return job.kind
+end
+
+-- ---------- queue ----------
+local function active(j) return j.status ~= "done" and j.status ~= "failed" and j.status ~= "cancelled" end
+
+local function firstGoto(job)
+  for i = job.step or 1, #job.steps do if job.steps[i][1] == "goto" then return job.steps[i].spot end end
+end
+
+local function lastGoto(job)
+  for i = #job.steps, 1, -1 do if job.steps[i][1] == "goto" then return job.steps[i].spot end end
+end
+
+local function spotDist(a, b)
+  local sa, sb = a and nav.spot(a), b and nav.spot(b)
+  if not sa or not sb then return 10 end
+  return nav.estimate(sa, sb)
+end
+
+local function finish(job, ok, err, status)
+  job.status = status or (ok and "done" or "failed")
+  job.err = err
+  job.finished = now()
+  for i, j in ipairs(S.list) do if j == job then table.remove(S.list, i) break end end
+  table.insert(S.history, 1, { id = job.id, kind = job.kind, farm = job.farm, group = job.group, status = job.status,
+                               err = err, text = describe(job), finished = job.finished })
+  while #S.history > HISTORY do table.remove(S.history) end
+  save()
+  if job.kind == "click" then
+    local ok2, farms = pcall(require, "farms")
+    if ok2 and farms.onClickDone then
+      local ok3, e = pcall(farms.onClickDone, job.farm, job.id, ok)
+      if not ok3 then log.error("jobs: farms.onClickDone: %s", tostring(e)) end
+    end
+  end
+  if not ok then log.warn("job %d (%s) failed: %s", job.id, describe(job), tostring(err)) end
+  rt.emit("job_changed", job.id)
+end
+
+local function sorted()
+  local l = {}
+  for _, j in ipairs(S.list) do l[#l + 1] = j end
+  table.sort(l, function(a, b)
+    if a.priority ~= b.priority then return a.priority > b.priority end
+    return a.id < b.id
+  end)
+  return l
+end
+
+-- spec: { kind, farm, group, from, to, priority, item, robot, visit }
+function jobs.request(spec)
+  load()
+  local kind = spec.kind
+  if kind ~= "click" and kind ~= "maint" and kind ~= "restart" and kind ~= "charge" and kind ~= "fetch" then
+    return nil, "unknown job kind " .. tostring(kind)
+  end
+  if (kind == "click" or kind == "restart") and not farmCfg(spec.farm) then return nil, "unknown farm " .. tostring(spec.farm) end
+  if kind == "maint" and not (config().maintGroups or {})[spec.group] then return nil, "unknown group " .. tostring(spec.group) end
+  local prio = math.min(tonumber(spec.priority) or 0, MAINT_PRIO)
+  for _, j in ipairs(S.list) do
+    if active(j) and j.kind == kind then
+      if kind == "maint" and j.group == spec.group then return j.id end
+      if kind == "restart" and j.farm == spec.farm then return j.id end
+      if kind == "charge" and j.robot == spec.robot and j.robot then return j.id end
+      if kind == "click" and j.farm == spec.farm and j.from == spec.from and j.to == spec.to then return j.id end
+    end
+  end
+  local job = { id = S.nextId, kind = kind, farm = spec.farm, group = spec.group, from = spec.from, to = spec.to,
+                item = spec.item, priority = prio, status = "queued", created = now(), step = 1, robot = spec.robot,
+                state = {} }
+  S.nextId = S.nextId + 1
+  job.steps = buildSteps(job)
+  job.visit = spec.visit or firstGoto(job) or ("job" .. job.id)
+  S.list[#S.list + 1] = job
+  save()
+  rt.emit("job_changed", job.id)
+  if #job.steps == 0 then
+    -- nothing to do (a click from the mode the farm is already in): answer after the caller has the id
+    rt.after(0.1, function() if active(job) then finish(job, true) end end)
+  end
+  return job.id
+end
+
+function jobs.list()
+  load()
+  local out = {}
+  for _, j in ipairs(sorted()) do
+    local c = util.deepcopy(j)
+    c.text, c.nsteps = describe(j), #j.steps
+    out[#out + 1] = c
+  end
+  return out
+end
+
+function jobs.history() load() return util.deepcopy(S.history) end
+
+function jobs.get(id)
+  load()
+  for _, j in ipairs(S.list) do
+    if j.id == id then local c = util.deepcopy(j) c.text, c.nsteps = describe(j), #j.steps return c end
+  end
+end
+
+function jobs.cancel(id)
+  load()
+  for _, j in ipairs(S.list) do
+    if j.id == id then
+      if j.status == "running" then
+        j.cancel = true
+        if j.robot then robots.abort(j.robot) end
+      else
+        finish(j, false, "cancelled", "cancelled")
+      end
+      return true
+    end
+  end
+  return false
+end
+
+-- ---------- manual mode (no robots configured) ----------
+function jobs.manualPrompts()
+  load()
+  local out = {}
+  for _, j in ipairs(sorted()) do
+    if (j.kind == "click" or j.kind == "restart") and active(j) then
+      local f = farmCfg(j.farm)
+      local text
+      if j.kind == "click" then
+        text = string.format("%s: switch the farm from %s to %s with a screwdriver (right-click the controller front), %d click(s)",
+          j.farm, tostring(j.from or "?"), tostring(j.to or "?"), modeDelta(j.from, j.to))
+      else
+        text = j.farm .. ": the farm switched itself off; right-click the controller with a soft mallet"
+      end
+      out[#out + 1] = { id = j.id, farm = j.farm, kind = j.kind, from = j.from, to = j.to, text = text, spot = f and f.click }
+    end
+  end
+  return out
+end
+
+function jobs.confirmManual(id)
+  load()
+  for _, j in ipairs(S.list) do
+    if j.id == id and (j.kind == "click" or j.kind == "restart") then finish(j, true) return true end
+  end
+  return false
+end
+
+local function maintState()
+  local ok, m = pcall(function() return require("maint").state() end)
+  if ok and type(m) == "table" then return { groups = m.groups or {}, off = m.off or {} } end
+  return { groups = {}, off = {} }
+end
+
+local function manualTick()
+  local ms = maintState()
+  for _, j in ipairs(sorted()) do
+    if j.kind == "maint" then
+      j.status = "manual"
+      if ms.groups[j.group] then
+        log.alert("maint:" .. j.group, "warn", "Maintenance group " .. j.group .. " needs fixing by hand (no robots configured)")
+      else
+        log.clear("maint:" .. j.group)
+        finish(j, true)
+      end
+    elseif j.kind == "restart" then
+      j.status = "manual"
+      if ms.off[j.farm] == false then finish(j, true) end
+    elseif j.kind == "click" then
+      j.status = "manual"
+    elseif j.kind == "charge" or j.kind == "fetch" then
+      finish(j, false, "no robots")
+    end
+  end
+end
+
+-- ---------- items on the robot ----------
+local function kindOf(e)
+  if not e then return nil end
+  local l = tostring(e.label or ""):lower()
+  if l:find("toolbox", 1, true) or tostring(e.name):find("Toolbox", 1, true) then return "toolbox" end
+  if l:find("duct tape", 1, true) then return "tape" end
+  if l:find("screwdriver", 1, true) then return "screwdriver" end
+  if l:find("mallet", 1, true) or l:find("soft hammer", 1, true) then return "mallet" end
+end
+
+local TOOLS = { "wrench", "screwdriver", "softMallet", "hardHammer", "crowbar", "solderingIron" }
+local TOOLNAMES = { wrench = "wrench", screwdriver = "screwdriver", softMallet = "soft mallet", hardHammer = "hard hammer",
+                    crowbar = "crowbar", solderingIron = "soldering iron" }
+local FIX_COST = 11000        -- a full toolbox click costs about 10,300 EU
+
+-- what a toolbox lacks for a full fix: list of texts, and whether its battery is too low for one
+local function toolboxLacks(sum)
+  local out = {}
+  if not sum or not sum.tools then return { "contents unreadable" }, false end
+  for _, t in ipairs(TOOLS) do
+    local e = sum.tools[t]
+    if not e then out[#out + 1] = "no " .. TOOLNAMES[t]
+    elseif not e.electric and e.max and e.max - (e.wear or 0) < 200 then out[#out + 1] = TOOLNAMES[t] .. " nearly worn out" end
+  end
+  if (sum.solder or 0) < 1 then out[#out + 1] = "no solder" end
+  return out, (sum.battery or 0) < FIX_COST
+end
+
+local function rstate(addr)
+  local rs = rstates[addr]
+  if not rs then rs = { addr = addr } rstates[addr] = rs end
+  return rs
+end
+
+local function call(rs, op, args, timeout)
+  local ok, res, err = robots.call(rs.addr, op, args, timeout)
+  if err == "rebooted" then rs.pos, rs.at, rs.handOk = nil, nil, false end
+  return ok, res, err
+end
+
+local function robotCell(rs)
+  if rs.pos then return rs.pos end
+  local ok, res = call(rs, "status", {}, 10)
+  if ok and res.pos then rs.pos = res.pos rs.facing = res.facing return rs.pos end
+end
+
+local function inventory(rs, hand)
+  local ok, res, err = call(rs, "inv", { hand = hand }, 20)
+  if not ok then return nil, err or "inv failed" end
+  return res
+end
+
+local function findKind(inv, kind)
+  for _, e in ipairs(inv) do if kindOf(e) == kind then return e end end
+end
+
+local function freeSlot(inv, used)
+  local size = inv.size or 16
+  local taken = used or {}
+  for _, e in ipairs(inv) do taken[e.slot] = true end
+  for s = 1, size do if not taken[s] then return s, taken end end
+end
+
+-- ---------- movement ----------
+local function gotoSpot(rs, spotName)
+  local spot = nav.spot(spotName)
+  if not spot then return false, "unknown spot " .. tostring(spotName) end
+  local target = { x = spot.x, y = spot.y, z = spot.z }
+  local replans = 0
+  while true do
+    local pos = robotCell(rs)
+    if not pos then return false, "robot position unknown" end
+    if nav.same(pos, target) then break end
+    local steps, err = nav.route(pos, target)
+    if not steps then return false, err end
+    local ok, res, err2 = call(rs, "path", { steps = steps }, 20 + #steps * 2)
+    if ok then
+      rs.pos = res.pos or target
+      nav.markFlown(steps)
+    elseif err2 == "blocked" and res and res.blocked then
+      local why = tostring(res.why or "")
+      if res.pos then rs.pos = res.pos end
+      replans = replans + 1
+      if replans > MAX_REPLAN then
+        log.alert("nav:" .. spotName, "warn", "Robot " .. short(rs.addr) .. " found no way to " .. spotName)
+        return false, "no route to " .. spotName
+      end
+      if why:find("solid", 1, true) or why:find("impossible", 1, true) then
+        nav.markBlocked(res.blocked)
+      else
+        rt.sleep(2)     -- something in the way that moves (another robot): same route again
+      end
+    elseif err2 == "aborted" then
+      return false, "aborted"
+    elseif err2 == "rebooted" then
+      rs.pos = nil
+      rt.sleep(5)
+    else
+      rs.pos = nil
+      return false, "move: " .. tostring(err2)
+    end
+  end
+  log.clear("nav:" .. spotName)
+  if spot.face then
+    local ok, _, err = call(rs, "face", { dir = spot.face }, 10)
+    if not ok then return false, "face: " .. tostring(err) end
+  end
+  rs.at = spotName
+  return true
+end
+
+local function ensureAt(rs, spotName)
+  local spot = nav.spot(spotName)
+  if rs.at == spotName and spot and rs.pos and nav.same(rs.pos, spot) then return true end
+  return gotoSpot(rs, spotName)
+end
+
+-- ---------- tools ----------
+local function fetchFromSupply(rs, items)
+  local ok, err = gotoSpot(rs, "supply")
+  if not ok then return false, err end
+  local inv, e1 = inventory(rs, false)
+  if not inv then return false, e1 end
+  local ok2, scan, e2 = call(rs, "scan", { side = "front" }, 20)
+  if not ok2 then return false, "scan supply: " .. tostring(e2) end
+  local used = {}
+  for _, item in ipairs(items) do
+    local from
+    for slot, s in pairs(scan.stacks) do
+      if kindOf(s) == item and (not from or slot < from) then from = slot end
+    end
+    if not from then
+      log.alert("supply:" .. item, "warn", "The supply chest has no " .. item)
+      return false, "supply chest has no " .. item
+    end
+    local free
+    free, used = freeSlot(inv, used)
+    if not free then return false, "robot inventory full" end
+    used[free] = true
+    local ok3, r, e3 = call(rs, "take", { side = "front", slot = from, n = item == "tape" and 2 or 1, into = free }, 15)
+    if not ok3 or r.moved < 1 then return false, "take " .. item .. ": " .. tostring(e3 or "nothing moved") end
+    if item == "screwdriver" then
+      local ok4, _, e4 = call(rs, "equip", { slot = free }, 10)
+      if not ok4 then return false, "equip: " .. tostring(e4) end
+    end
+    log.clear("supply:" .. item)
+    rs.at = nil
+  end
+  return true
+end
+
+-- the robot must carry these; the screwdriver lives in the tool slot
+local function ensureTools(rs, need)
+  local inv, err = inventory(rs, true)
+  if not inv then return false, err end
+  local missing = {}
+  for _, tool in ipairs(need) do
+    if tool == "screwdriver" then
+      if not (inv.hand and kindOf(inv.hand) == "screwdriver") then
+        local e = findKind(inv, "screwdriver")
+        if e then
+          local ok, _, e2 = call(rs, "equip", { slot = e.slot }, 10)
+          if not ok then return false, "equip: " .. tostring(e2) end
+        else
+          missing[#missing + 1] = tool
+        end
+      end
+    elseif not findKind(inv, tool) then
+      missing[#missing + 1] = tool
+    end
+  end
+  rs.handOk = true
+  if #missing == 0 then return true end
+  return fetchFromSupply(rs, missing)
+end
+
+local function getToolbox(rs, job)
+  local inv, err = inventory(rs, false)
+  if not inv then return false, err end
+  if findKind(inv, "toolbox") then return true end
+  local ok, e1 = gotoSpot(rs, "toolboxCharger")
+  if not ok then return false, e1 end
+  local ok2, scan, e2 = call(rs, "scan", { side = "front" }, 20)
+  if not ok2 then return false, "scan toolbox charger: " .. tostring(e2) end
+  local best, bestScore
+  for slot, s in pairs(scan.stacks) do
+    if kindOf(s) == "toolbox" then
+      local lacks = toolboxLacks(s.toolbox)
+      local frac = (s.maxCharge and s.maxCharge > 0) and (s.charge or 0) / s.maxCharge or 0
+      local score = (#lacks == 0 and 1000 or 0) + frac * 100 - #lacks * 10
+      if not bestScore or score > bestScore then best, bestScore = slot, score end
+    end
+  end
+  if not best then
+    job.state.boxSince = job.state.boxSince or now()
+    if now() - job.state.boxSince < TOOLBOX_WAIT then
+      log.alert("toolbox:none", "warn", "No toolbox in the charger: maintenance waits for one to come back")
+      job.notBefore = now() + 30
+      return "wait"
+    end
+    job.state.noToolbox = true
+    return true
+  end
+  log.clear("toolbox:none")
+  local free = freeSlot(inv)
+  if not free then return false, "robot inventory full" end
+  local ok3, r, e3 = call(rs, "take", { side = "front", slot = best, n = 1, into = free }, 15)
+  if not ok3 or r.moved < 1 then return false, "take toolbox: " .. tostring(e3 or "nothing moved") end
+  return true
+end
+
+local function maintQueuedElsewhere(job)
+  for _, j in ipairs(S.list) do
+    if j ~= job and j.kind == "maint" and j.status == "queued" then return true end
+  end
+  return false
+end
+
+local function returnToolbox(rs, job, step)
+  local inv, err = inventory(rs, false)
+  if not inv then return false, err end
+  local box = findKind(inv, "toolbox")
+  if not box then return true end
+  if step.unlessQueued and maintQueuedElsewhere(job) then return true end
+  local lacks, lowBattery = toolboxLacks(box.toolbox)
+  local target = "toolboxCharger"
+  if #lacks > 0 and nav.spot("refill") then target = "refill" end
+  local ok, e1 = gotoSpot(rs, target)
+  if not ok then return false, e1 end
+  local ok2, r, e2 = call(rs, "put", { side = "front", from = box.slot, n = 1 }, 15)
+  if not ok2 or r.moved < 1 then
+    log.alert("toolbox:full", "warn", "Could not put the toolbox back (" .. target .. " full?)")
+    return false, "put toolbox: " .. tostring(e2 or "nothing moved")
+  end
+  log.clear("toolbox:full")
+  if #lacks > 0 then
+    log.alert("toolbox:lacks", "warn", "A toolbox went to " .. target .. ": " .. table.concat(lacks, ", "))
+  else
+    log.clear("toolbox:lacks")
+  end
+  if lowBattery then log.alert("toolbox:battery", "warn", "A toolbox battery is low") else log.clear("toolbox:battery") end
+  return true
+end
+
+-- what happened to a click that was cut off by a restart: "done" | "repeat" | "uncertain"
+local function inflightPolicy(tool, state)
+  if state == "finished" then return "done" end
+  if state == "started" or state == "unknown" then
+    if tool == "screwdriver" then return "uncertain" end     -- a mode click twice would skip a mode: let farms re-check
+    if tool == "mallet" then return "repeat" end              -- it only ever switches on
+    return "done"                                             -- toolbox, tape: the check step after it decides
+  end
+  return "repeat"
+end
+
+local function waitOnline(rs, secs)
+  local t0 = now()
+  while now() - t0 < secs do
+    local r = robots.get(rs.addr)
+    if r and r.online then return true end
+    rt.sleep(1)
+  end
+  return false
+end
+
+local function doClick(rs, job, step)
+  local tool = step.tool
+  if tool == "toolbox" and job.state.noToolbox then return true end    -- waited long enough: tape alone
+  if tool == "screwdriver" and not rs.handOk then
+    local okt, et = ensureTools(rs, { "screwdriver" })
+    if not okt then return false, et end
+  end
+  local ok, err = ensureAt(rs, step.spot)
+  if not ok then return false, err end
+  local n = step.n or 1
+  local first = (job.state.clicked or 0) + 1
+  -- a click cut off by a restart (of the robot or of this computer): the verdict was taken from the journal before
+  -- anything else was sent (runJob), so it is not about a later command
+  if job.inflight and job.inflight.step == job.step then
+    local policy = job.inflight.policy or "repeat"
+    job.inflight = nil
+    if policy == "done" then first = first + 1
+    elseif policy == "uncertain" then return false, "click interrupted by a restart: result uncertain" end
+  end
+  local replaced = false
+  local i = first
+  while i <= n do
+    local slot
+    if tool == "screwdriver" then
+      local ok2, st = call(rs, "status", {}, 10)
+      local why = ok2 and st.tool and st.tool.why
+      if ok2 and st.tool and st.tool.durability == nil and tostring(why):find("no tool", 1, true) then
+        if replaced then return false, "no screwdriver" end
+        local okf, ef = fetchFromSupply(rs, { "screwdriver" })
+        if not okf then return false, ef end
+        replaced = true
+        local okg, eg = ensureAt(rs, step.spot)
+        if not okg then return false, eg end
+      end
+    else
+      local inv, e = inventory(rs, false)
+      if not inv then return false, e end
+      local item = findKind(inv, tool)
+      if not item then return false, "robot has no " .. tool end
+      slot = item.slot
+      if tool == "toolbox" then job.state.lacks = toolboxLacks(item.toolbox) job.state.lowBattery = select(2, toolboxLacks(item.toolbox)) end
+    end
+    job.inflight = { step = job.step, i = i }
+    save()
+    local okc, res, errc = call(rs, "use", { slot = slot, face = "front", sneak = false }, 25)
+    if errc == "rebooted" then
+      local policy = inflightPolicy(tool, res.finished and "finished" or "started")
+      waitOnline(rs, 60)
+      job.inflight = nil
+      if policy == "uncertain" then return false, "click interrupted by a robot restart: result uncertain" end
+      if policy == "done" then okc, res = true, { used = true } else okc = nil end
+    else
+      job.inflight = nil
+    end
+    if okc and res and res.used then
+      job.state.clicked = i
+      i = i + 1
+      if i <= n then rt.sleep(1) end
+    elseif okc == nil and errc == "rebooted" then
+      rs.handOk = false   -- retry the same click once the robot is back
+    else
+      if (tool == "screwdriver" or tool == "mallet") and not replaced then
+        -- the click failed: the tool is probably gone or worn out; get a new one and try again
+        local okf, ef = fetchFromSupply(rs, { tool })
+        if not okf then return false, ef end
+        replaced = true
+        local okg, eg = ensureAt(rs, step.spot)
+        if not okg then return false, eg end
+      else
+        return false, string.format("%s click on %s failed: %s", tool, step.spot, tostring(errc or (res and res.how)))
+      end
+    end
+  end
+  job.state.clicked = nil
+  if tool == "tape" then
+    local lacks = job.state.lacks or {}
+    local why = #lacks > 0 and table.concat(lacks, ", ") or "nothing missing, but the toolbox click did not clear it"
+    if job.state.lowBattery then why = why .. "; toolbox battery low" end
+    if job.state.noToolbox then why = "no toolbox was available" end
+    log.alert("tape:" .. tostring(job.group), "warn",
+      "Duct tape was used on maintenance group " .. tostring(job.group) .. ": " .. why)
+  end
+  return true
+end
+
+local function doCheck(rs, job, step, i)
+  if step.wait then rt.sleep(step.wait) end
+  local ms = maintState()
+  local cond
+  if step.name == "maintClear" then cond = not ms.groups[job.group]
+  elseif step.name == "farmOn" then cond = not ms.off[step.farm] end
+  if cond then
+    if step.name == "maintClear" and job.group then log.clear("maint:" .. job.group) end
+    if step.name == "farmOn" then log.clear("restart:" .. step.farm) end
+    if step.skip then return true, nil, i + 1 + step.skip end
+    return true
+  end
+  if step.redoTo and (job.state.redo or 0) < (step.maxRedo or 1) then
+    job.state.redo = (job.state.redo or 0) + 1
+    return true, nil, step.redoTo
+  end
+  if step.failAlert then
+    if step.name == "maintClear" then
+      log.alert("maint:" .. tostring(job.group), "error",
+        "Maintenance group " .. tostring(job.group) .. " still needs maintenance after the toolbox and duct tape")
+    else
+      log.alert("restart:" .. tostring(step.farm), "error", "Farm " .. tostring(step.farm) .. " is still switched off after a soft mallet click")
+    end
+    return false, "still " .. (step.name == "maintClear" and "needs maintenance" or "switched off")
+  end
+  return true
+end
+
+local function energyFrac(rs)
+  local r = robots.get(rs.addr)
+  if not r or not r.maxEnergy or r.maxEnergy <= 0 then return 1 end
+  return (r.energy or 0) / r.maxEnergy
+end
+
+local function bestQueuedPriority(rs, below)
+  local hp
+  for _, j in ipairs(S.list) do
+    if j.robot == rs.addr and j.status == "queued" and (not j.notBefore or j.notBefore <= now()) then
+      if not hp or j.priority > hp then hp = j.priority end
+    end
+  end
+  return hp
+end
+
+local function doCharge(rs, job)
+  local okAt, eAt = ensureAt(rs, "charger")
+  if not okAt then return false, eAt end
+  local t0 = now()
+  while true do
+    local ok, st = call(rs, "status", {}, 10)
+    local frac = (ok and st.maxEnergy and st.maxEnergy > 0) and st.energy / st.maxEnergy or energyFrac(rs)
+    if frac >= CHARGE_DONE then log.clear("charger:" .. rs.addr) return true end
+    if now() - t0 > CHARGE_TIMEOUT then
+      log.alert("charger:" .. rs.addr, "warn", "Robot " .. short(rs.addr) .. " is not charging (Charger busy or unpowered?)")
+      return false, "charger timeout"
+    end
+    -- maintenance may cut a long charge short once the robot has enough to work
+    local hp = bestQueuedPriority(rs)
+    if hp and hp >= MAINT_PRIO and frac >= CRIT_ENERGY and job.priority < MAINT_PRIO then return "suspend" end
+    if job.priority < 1 and hp and hp > job.priority then return "suspend" end
+    rt.sleep(5)
+  end
+end
+
+local function execStep(rs, job, step, i)
+  local op = step[1]
+  if op == "goto" then
+    return gotoSpot(rs, step.spot)
+  elseif op == "tools" then
+    return ensureTools(rs, step.need)
+  elseif op == "click" then
+    return doClick(rs, job, step)
+  elseif op == "getToolbox" then
+    local r, err = getToolbox(rs, job)
+    if r == "wait" then return "suspend" end
+    return r, err
+  elseif op == "returnToolbox" then
+    return returnToolbox(rs, job, step)
+  elseif op == "fetch" then
+    return fetchFromSupply(rs, { step.item })
+  elseif op == "charge" then
+    return doCharge(rs, job)
+  elseif op == "check" then
+    return doCheck(rs, job, step, i)
+  end
+  return false, "unknown step " .. tostring(op)
+end
+
+local function shouldPreempt(rs, job)
+  local hp = bestQueuedPriority(rs)
+  return hp ~= nil and hp > job.priority
+end
+
+local function cleanup(rs, job)
+  -- a failed maintenance job must not keep a toolbox out of the charger
+  if job.kind == "maint" and not maintQueuedElsewhere(job) then
+    local ok, err = pcall(returnToolbox, rs, job, {})
+    if not ok then log.error("jobs: return toolbox after failure: %s", tostring(err)) end
+  end
+end
+
+-- a job that was in the middle of a click when something restarted: how did that click end?
+local function judgeInflight(rs, job)
+  local step = job.steps[job.inflight.step]
+  if not step or step[1] ~= "click" or job.inflight.policy then return end
+  local state = robots.resolve(rs.addr)
+  if state == "unknown" then
+    robots.ping(rs.addr)
+    rt.sleep(1.5)
+    state = robots.resolve(rs.addr)
+  end
+  if state == "running" then
+    waitOnline(rs, 30)
+    rt.sleep(2)
+    state = robots.resolve(rs.addr)
+  end
+  job.inflight.policy = inflightPolicy(step.tool, state)
+  save()
+end
+
+local function runJob(rs, job)
+  job.status, job.robot = "running", rs.addr
+  job.started = job.started or now()
+  rs.cur = job
+  if job.inflight then judgeInflight(rs, job) end
+  rt.emit("job_changed", job.id)
+  while job.step <= #job.steps do
+    if job.cancel then finish(job, false, "cancelled") rs.cur = nil return end
+    if shouldPreempt(rs, job) then
+      job.status = "queued"
+      save()
+      rs.cur = nil
+      rt.emit("job_changed", job.id)
+      return
+    end
+    local i = job.step
+    local ok, err, jump = execStep(rs, job, job.steps[i], i)
+    if ok == "suspend" then
+      job.status = "queued"
+      save()
+      rs.cur = nil
+      rt.emit("job_changed", job.id)
+      return
+    end
+    if not ok then
+      if job.cancel then err = "cancelled" end
+      cleanup(rs, job)
+      finish(job, false, err)
+      rs.cur = nil
+      return
+    end
+    job.step = jump or (i + 1)
+    save()
+  end
+  finish(job, true)
+  rs.lastVisit = job.visit
+  rs.cur = nil
+end
+
+-- ---------- dispatch ----------
+local function robotAvailable(addr)
+  local r = robots.get(addr)
+  return r and r.online
+end
+
+-- estimated seconds until robot addr could finish job: its queue, plus travel from where it will be
+local function estimate(addr, job)
+  local total, endSpot = 0, nil
+  local rs = rstate(addr)
+  local here = rs.at
+  for _, j in ipairs(S.list) do
+    if j.robot == addr and active(j) and j ~= job then
+      local first = firstGoto(j)
+      total = total + spotDist(endSpot or here, first) + #j.steps * 2
+      endSpot = lastGoto(j) or endSpot
+    end
+  end
+  local travel
+  if (endSpot or here) and job.visit and (endSpot == firstGoto(job) or (not endSpot and here == firstGoto(job))) then
+    travel = 0                      -- already at that spot: chain it
+  else
+    local fromSpot = endSpot or here
+    if fromSpot then travel = spotDist(fromSpot, firstGoto(job))
+    else
+      local rec = robots.get(addr)
+      local sp = firstGoto(job) and nav.spot(firstGoto(job))
+      travel = (rec and rec.pos and sp) and nav.estimate(rec.pos, sp) or 20
+    end
+  end
+  if energyFrac(rs) < LOW_ENERGY then total = total + 60 end
+  return total + travel + #job.steps * 2
+end
+
+local function assign()
+  for _, job in ipairs(sorted()) do
+    if active(job) and not job.robot then
+      local best, bestEst
+      for _, addr in ipairs(registeredRobots()) do
+        if robotAvailable(addr) then
+          local e = estimate(addr, job)
+          if not bestEst or e < bestEst then best, bestEst = addr, e end
+        end
+      end
+      if best then
+        job.robot = best
+        save()
+      end
+    end
+  end
+end
+
+-- queued jobs of a robot that stopped answering go back to the pool (not ones that already started)
+local function release()
+  local t = now()
+  for _, job in ipairs(S.list) do
+    if job.status == "manual" then job.status = "queued" end
+    if job.robot and job.status == "queued" and (job.step or 1) == 1 and not job.inflight then
+      local r = robots.get(job.robot)
+      local known = false
+      for _, a in ipairs(registeredRobots()) do if a == job.robot then known = true end end
+      if not known or (r and not r.online and t - (r.lastSeen or 0) > 60 and (r.lastSeen or 0) > 0) then
+        job.robot = nil
+        save()
+      end
+    end
+  end
+end
+
+local function pickJob(rs)
+  local best
+  for _, j in ipairs(S.list) do
+    if j.robot == rs.addr and j.status == "queued" and (not j.notBefore or j.notBefore <= now()) then
+      if not best or j.priority > best.priority
+        or (j.priority == best.priority and j.visit == rs.lastVisit and best.visit ~= rs.lastVisit)
+        or (j.priority == best.priority and ((j.visit == rs.lastVisit) == (best.visit == rs.lastVisit)) and j.id < best.id) then
+        best = j
+      end
+    end
+  end
+  return best
+end
+
+local function atCharger(rs)
+  local spot = nav.spot("charger")
+  return spot and rs.pos and nav.same(rs.pos, spot)
+end
+
+local function runnerLoop(rs)
+  local idleSince
+  while true do
+    local known = false
+    for _, a in ipairs(registeredRobots()) do if a == rs.addr then known = true end end
+    if not known then return end
+    local rec = robots.get(rs.addr)
+    if rec and rec.helloAt ~= rs.helloAt then
+      rs.helloAt = rec.helloAt
+      rs.pos, rs.at, rs.handOk = nil, nil, false
+    end
+    if not (rec and rec.online) then
+      rt.sleep(2)
+    else
+      local job = pickJob(rs)
+      local frac = energyFrac(rs)
+      if job and job.kind ~= "charge" and nav.spot("charger") and
+         (frac < CRIT_ENERGY or (frac < LOW_ENERGY and job.priority < MAINT_PRIO)) then
+        local id = jobs.request({ kind = "charge", robot = rs.addr, priority = frac < CRIT_ENERGY and MAINT_PRIO or CHARGE_PRIO })
+        for _, j in ipairs(S.list) do
+          if j.id == id then
+            j.robot, job = rs.addr, j
+            j.priority = math.max(j.priority, frac < CRIT_ENERGY and MAINT_PRIO or CHARGE_PRIO)
+          end
+        end
+      end
+      if job then
+        idleSince = nil
+        local ok, err = pcall(runJob, rs, job)
+        if not ok then
+          log.error("jobs: job %d crashed: %s", job.id, tostring(err))
+          if job.status ~= "done" and job.status ~= "failed" then finish(job, false, "internal error: " .. tostring(err)) end
+          rs.cur = nil
+        end
+      else
+        idleSince = idleSince or now()
+        -- idle robots wait on the Charger
+        if now() - idleSince > 10 and nav.spot("charger") and not atCharger(rs) and rs.pos ~= false then
+          local pos = robotCell(rs)
+          if pos and not atCharger(rs) then
+            jobs.request({ kind = "charge", robot = rs.addr, priority = 0 })
+          end
+          idleSince = now()
+        end
+        rt.sleep(1)
+      end
+    end
+  end
+end
+
+local function runner(addr)
+  local rs = rstate(addr)
+  rs.running = true
+  local ok, err = pcall(runnerLoop, rs)
+  rs.running = false
+  if not ok then log.error("jobs: runner %s stopped: %s", short(addr), tostring(err)) end
+end
+
+local noRobotsSince
+
+-- the dispatcher: one task for the queue, one task per robot
+function jobs.task()
+  load()
+  while true do
+    local list = registeredRobots()
+    manualMode = #list == 0
+    if manualMode then
+      manualTick()
+    else
+      release()
+      for _, addr in ipairs(list) do
+        local rs = rstate(addr)
+        if not rs.running then
+          rs.running = true
+          rt.spawn("robot:" .. short(addr), runner, addr)
+        end
+      end
+      assign()
+      local anyOnline = false
+      for _, a in ipairs(list) do if robotAvailable(a) then anyOnline = true end end
+      if anyOnline then noRobotsSince = nil log.clear("robots:none")
+      elseif #S.list > 0 then
+        noRobotsSince = noRobotsSince or now()
+        if now() - noRobotsSince > 120 then log.alert("robots:none", "warn", "Jobs are waiting and no robot is online") end
+      end
+    end
+    rt.sleep(1)
+  end
+end
+
+return jobs

@@ -1,0 +1,273 @@
+# Installing if-farm
+
+Step-by-step setup for the Industrial Farm controller: first in your creative test world, then in the server world.
+Part A is Logistics Pipes storage. Part B switches the same system to AE2.
+
+You need nothing from OpenOS once it's installed: the computer and the robots run only if-farm. OpenOS is used for
+two minutes at the start, to write ("flash") the if-farm chips.
+
+---
+
+## What you need
+
+### The main computer
+
+| Part | Notes |
+|---|---|
+| Computer Case (Tier 3) | 3 card slots, 2 memory, 2 hard disks, 1 floppy |
+| Central Processing Unit (Tier 3) | Supports 16 components (enough for about 2-3 farms; see "Growing past 3 farms") |
+| 2 x Memory (Tier 3.5) | The top bar shows free memory; you can try less later |
+| Hard Disk Drive (Tier 1) | if-farm installs itself onto it |
+| Graphics Card (Tier 3) | |
+| Internet Card | Downloads if-farm from GitHub |
+| Wireless Network Card (Tier 2) | Talks to the robots (range 400 blocks) |
+| Screen (Tier 3), at least 2 x 2 blocks; Keyboard | Tier 2 screen works too (80 x 25) |
+| Redstone I/O block | Reads the maintenance and "switched off" signals (the case has no free card slot for a redstone card) |
+| Power: Power Converter + Capacitors, as in the tests | |
+| 2 x EEPROM (blank) + OpenOS floppy, Lua BIOS EEPROM | Only for flashing at the start; plus one blank EEPROM per robot |
+
+### Each robot (start with one)
+
+Built in the Electronics Assembler:
+
+| Part | Notes |
+|---|---|
+| Computer Case (Tier 2) | The smallest that holds the parts below |
+| Central Processing Unit (Tier 1) | |
+| 1 x Memory (Tier 2) | Tier 1 may be enough; untested |
+| EEPROM flashed with the if-farm robot loader | See step D3 |
+| Wireless Network Card (Tier 2) | In the Tier 2 card slot |
+| Inventory Upgrade | |
+| Inventory Controller Upgrade | |
+| Navigation Upgrade crafted with the zoomed-out map | The same map for every robot (copy it with an Empty Map) |
+
+No hard disk, screen or keyboard: the robot gets its program from the main computer over wireless each time it starts.
+
+### The base
+
+| Part | Notes |
+|---|---|
+| Charger + lever (or any redstone) | The robot's home. Up to 4 robots can touch one charger |
+| GregTech Battery Charger, any tier that fits your toolbox battery | The shared toolbox pool. Put 1 toolbox in to start; more later |
+| Supply chest | Screwdrivers, soft mallets, duct tape |
+| Refill chest | A toolbox missing a tool is dropped here for you to restock |
+| Field Engineer's Toolbox, filled | Wrench, screwdriver, soft mallet, hard hammer (or jackhammer), crowbar, soldering iron, solder, charged battery. Electric versions work |
+| Soft mallet in the toolbox | Set to mode "enable only" if you can (a toggling mallet also works) |
+
+### Each farm
+
+| Part | Where |
+|---|---|
+| Two HV energy hatches | Anywhere a hatch fits |
+| Input bus with two free faces | The front face for the request pipe, a side face for the transposer |
+| Request Logistics Pipe | On the input bus's FRONT face (items only enter a bus through its front) |
+| OC Cable | From the main computer to that request pipe. Cable must touch only request pipes: every pipe an OC block touches becomes a component |
+| Transposer (recommended) | On the input bus's side face, cabled to the computer. Lets the computer see the bus is empty after loading, and warns when water or fertiliser runs low if it also touches the input hatches |
+| Output bus, with a Basic Logistics Pipe | Products and returned seeds go back into storage |
+| A free block in front of the controller | Where the robot stands to click |
+| Wireless Needs Maintenance Cover | On a hidden controller face (grid click), mode "1 issue". One per maintenance hatch (wallshared farms share one) |
+| Wireless Activity Detector Cover | On another hidden controller face, mode "Machine enabled", inverted. One per farm |
+| Advanced Redstone Receiver (External) per signal | On a machine hull next to the Redstone I/O block (or a bundled cable into it); see C3 |
+
+Storage: your drawer controllers with an LP chassis (Provider + Polymorphic ItemSink), exactly as in the tests.
+
+---
+
+## Part A: Logistics Pipes
+
+### C. Building
+
+**C1. Farms.** Build or rearrange each farm as in the table above. For wallshared farms, check every robot spot is a
+free block: the block in front of each controller, the block in front of the shared maintenance hatch. Robots fly
+at most 8 blocks above the block under them; flying over the farms is fine.
+
+**C2. Base.** Place the Charger with a lever on it, the toolbox Battery Charger, the supply chest and the refill chest,
+each with a free block in front where the robot can stand facing it. Put the filled toolbox in the Battery Charger,
+and 4 screwdrivers, 2 soft mallets and 16 duct tape in the supply chest. Keep the base and the farms on the same map
+(the navigation upgrade's map; zoom it out until it covers both).
+
+**C3. Signals.** Each signal is one Advanced Redstone Receiver (External) on a GregTech machine hull, on the same
+frequency as its cover:
+- one "needs maintenance" signal per maintenance hatch (the Needs Maintenance cover's frequency),
+- one "switched off" signal per farm (the Activity Detector's frequency).
+
+Two ways to bring them to the computer (pick one; the config says which per signal):
+- **Sides** (simple, up to 6 signals): put each receiver's hull against a different side of the Redstone I/O block,
+  receiver on the touching face. In the config that signal gets `side = "north"` etc. (the Redstone I/O block's
+  sides are compass directions: "down", "up", "north", "south", "west", "east").
+- **Bundled cable** (many signals): each receiver's hull feeds a ProjectRed insulated wire of its own colour into one
+  bundled cable that touches the Redstone I/O block. In the config that signal gets `colour = "white"` etc.
+
+In the config, a maintenance group's signal is `side` or `colour`, a farm's "switched off" signal is `offSide` or
+`offColour`. Your creative test world already has the receivers touching the computer case itself (it has a redstone
+card): that works too, with the case's own side names, as the old redstone_watch test showed them (for example
+`side = "left"`, `offSide = "top"`).
+
+**C4. The main computer.** Place the case, screen, keyboard and the Redstone I/O block, all touching (or joined by OC
+cable), with power. Run OC cable from the case to each farm's request pipe and transposer. Fill the case with
+everything from the table except the if-farm EEPROM: put the **Lua BIOS** EEPROM in for now, and the OpenOS floppy in
+the floppy slot.
+
+### D. Flashing the chips (OpenOS, once)
+
+**D1.** Turn the computer on. OpenOS starts from the floppy (it says the home folder is read-only; that's fine).
+
+**D2.** Download both chip programs into the temporary folder:
+```
+wget -f https://raw.githubusercontent.com/northbyteprojects/if-farm/main/eeprom/robot.min.lua /tmp/robot.lua
+wget -f https://raw.githubusercontent.com/northbyteprojects/if-farm/main/eeprom/main.min.lua /tmp/main.lua
+```
+
+**D3. Robot chips.** Open the case, take out the Lua BIOS EEPROM and put a blank EEPROM in its place (the computer
+keeps running). Then:
+```
+flash -q /tmp/robot.lua if-farm-robot
+```
+Take that EEPROM out: it's a robot chip. Repeat with a new blank EEPROM for each robot (or copy a robot chip by
+crafting it together with a blank EEPROM).
+
+**D4. Main chip.** Put another blank EEPROM in and:
+```
+flash -q /tmp/main.lua if-farm
+```
+Leave this one in. Take the OpenOS floppy out.
+
+**D5.** Restart the computer (power button off and on). The if-farm chip finds no program on the hard disk, so it
+downloads everything from GitHub onto it (a few seconds), then starts. The status screen appears.
+
+If it shows an error instead, read it out to me (or the file `/ifarm/crash.txt` on the hard disk, which I can read in
+single player).
+
+### E. First start and the config
+
+The screen has 7 pages: press **1-7** (or F1-F7), or touch the tab names.
+
+| Page | What |
+|---|---|
+| 1 Overview | Farms, robots, alerts |
+| 2 Resources | Each product's stock, min, stop and priority; edit them in place (arrows, Enter) |
+| 3 Seeds | Seeds and sub-soil blocks against their targets, and what to make |
+| 4 Jobs | The robot job queue |
+| 5 Alerts | Alerts and the log |
+| 6 Setup | Components with their addresses, robots, spots, driving a robot, updates |
+| 7 Config | The config file in an editor: Ctrl+S saves (it's checked first; mistakes are shown by line), Ctrl+Q leaves |
+
+On the first start the config is a copy of the example, with placeholders. Fill it in:
+
+**E1. Addresses.** Page 6 lists every component with its full address, and for each request pipe its **router
+UUID**. On page 7, set for each farm:
+- `inputPipe` = the router UUID of the request pipe on its input bus,
+- `transposer` = the transposer's address, `busSide` = the transposer side touching the bus, `hatchSides` = sides
+  touching input hatches (sides of a transposer are compass directions: 0 down, 1 up, 2 north, 3 south, 4 west,
+  5 east),
+- `tier` (3 for HV),
+- the signals: `offSide` or `offColour` for its Activity Detector, and in `maintGroups` the hatch's `side` or
+  `colour` and the list of its farms.
+
+You don't need to type whole addresses: the first 8 characters are enough as long as no other component starts
+the same way (router UUIDs too). Pasting with the middle mouse button also works in the editor.
+
+**E2. Resources.** In `resources`, list the products you want made, by their in-game names, with `min`, `stop` and
+`priority` (see the comments in the file). Start small for the test: two or three products.
+
+**E3. Save** with Ctrl+S. If it's refused, the bottom of the editor says which line and why.
+
+### F. Testing in the creative world
+
+Do these in order; each builds on the one before.
+
+**F1. Counting.** Page 2 should show the stock of your listed products and page 3 your seeds, with real drawer
+counts. Page 6 should say "ok" for each farm (its request pipe found).
+
+**F2. Manual mode (no robots yet).** With no robot registered, the computer asks you to do each click. Make one
+product fall below its `min` (set `min` higher than your stock on page 2). Within ~10 s:
+1. A farm gets that crop: sub-soil blocks (if needed) then seeds arrive in its input bus.
+2. The top line says e.g. "Click F1: input -> farm with a screwdriver, then press C". Click the controller with a
+   screwdriver, press C.
+3. The farm runs; products arrive in storage; page 1 shows it FARMING.
+4. Raise the `stop` and `min` of another product with a higher priority: the system unloads the first farm (asks for
+   the click to Output, then to Input) and loads the other crop.
+
+**F3. A robot.** Build the robot (Tier 2 case, parts above), place it touching the Charger, and turn it on. Within
+~10 s page 6 shows "new robot ... [Enter: register]": select it, press Enter. The robot gets its program and shows
+as "up".
+
+**F4. Spots.** On page 6, pick the robot (Left/Right) and choose "Drive robot": arrow keys move it one block north,
+south, west, east; PgUp/PgDn up and down; Q/E turn it. Drive it to each spot, facing the thing it uses, and choose
+"save here" for that spot:
+- `charger` (facing the Charger), `base` (anywhere out of the way; the charger spot is fine),
+- `toolboxCharger`, `supply`, `refill` (facing each),
+- `click:F1`, `click:F2`, ... (facing each controller front),
+- `maint:M1`, ... (facing each maintenance hatch front).
+
+Positions are the navigation map's coordinates, not F3 coordinates, so always save them with the robot there.
+
+**F5. Robot clicks.** Repeat F2: this time the robot does the clicks. Watch page 4 (jobs) and page 1. If the robot
+bumps into something it didn't know about, it marks it and goes around.
+
+**F6. Maintenance.** Break and replace a farm's controller (it comes back with all 6 problems, switched off; put its
+two covers back). The robot should: fetch the toolbox from the Battery Charger, fix the hatch, mallet the controller
+on, check the signals are off, and put the toolbox back. Page 5 shows an alert if it had to use duct tape (it
+shouldn't).
+
+**F7. A full planner run.** Set realistic `min`/`stop`/`priority` for 4-5 products across both farms and leave it for
+an hour. Then tell me the world name: I read `/ifarm/log.txt`, `/ifarm/state.lua` and `/ifarm/config.lua` from the
+save to check what it did.
+
+### G. Moving to the server
+
+1. **Internet first.** The server's settings decide whether the internet card works. Before building anything there,
+   run the old `net_fetch` test (tests/SETUP.md, Part 2) on an OpenOS computer on the server. If it fails, tell me:
+   there's an install-from-floppy fallback to set up instead.
+2. Build everything as in C (survival recipes; same parts), flash the chips the same way (D).
+3. **Config:** copy your test world's config text (it's at
+   `saves/<world>/opencomputers/<disk>/ifarm/config.lua` on your PC), open page 7 on the server computer, and paste
+   it with the middle mouse button. Then change what differs: router UUIDs and addresses (page 6), and re-save the
+   spots by driving the robot (F4), because the map is different.
+4. Keep the area chunkloaded (ServerUtilities) so robots don't stop mid-route.
+5. Logs: on the server I can't read the files. Tell me what page 5 shows, or set up the optional gist upload later.
+
+### Growing past 3 farms
+
+Each farm adds 1-2 components (request pipe, transposer). A Tier 3 CPU allows 16 in total, and the computer itself
+uses about 8 (graphics, screen, keyboard, disk, EEPROM, internet, wireless, Redstone I/O). Past that:
+- one transposer can serve two farms if it touches both input buses (wallshared farms), or leave transposers off
+  some farms (loading then waits a fixed time instead of checking the bus);
+- or move to a Server Rack with a Tier 3 server: 16 components from its CPU plus 16 from each of its 3 component
+  buses (64 in total).
+
+### Updating
+
+Page 6, "Check for update", then "Install update" (the computer restarts). Robots pick up the new program when they
+restart: "Restart all robots" on the same page.
+
+---
+
+## Part B: AE2
+
+The planner, farms, robots and maintenance stay exactly the same. Only counting and sending change.
+
+**B1. Reading the network.** Place an **Adapter** touching your ME Controller (or an ME Interface), joined to the
+computer by OC cable. If you have several, the config can name one (`ae2.controller = "address"`).
+
+**B2. Your drawers.** Put an ME Storage Bus on each drawer controller (Storage Drawers counts correctly through AE2).
+
+**B3. Each farm's input bus.** Instead of the request pipe:
+1. An ME cable (with a channel) touching the input bus's FRONT face.
+2. An **ME Export Bus** on that cable, pointing at the input bus.
+3. An **Adapter** touching that cable block, joined to the computer by OC cable.
+4. No Speed Cards in the export bus: then each export moves exactly 1 item, so loads are exact. (A 361-seed load
+   takes about 2 minutes. With Speed Cards it's faster but moves in steps of 8/32/64, so the load is rounded down;
+   tell the config with `exportPerCall`.)
+
+The system sets each export bus to "redstone controlled, needs signal" so it doesn't fill the input bus on its own.
+
+**B4. Config.** On page 7:
+- `storage = "ae2"`,
+- per farm: `exportBus = "<address of the me_exportbus component>"` (page 6 lists it; the first 8 characters are
+  enough) and `exportSide = "<direction from the cable to the input bus>"` ("north", "up", ...),
+- remove the `inputPipe` lines (or leave them; they're ignored with AE2).
+
+**B5. Test** with F1, F2 and F5 again: counts on page 2, a load arriving in the input bus, the robot clicks.
+
+The output bus can stay on Logistics Pipes, or use an ME Import Bus into the network: the system only reads totals.

@@ -7,7 +7,7 @@ blocks in and out, sends robots to change farm modes and fix maintenance, and ma
 Pack versions this is written against: GTNH 2.9.1 (CropsNH 2.0.142, GregTech 5.09.54.275, OpenComputers
 1.12.71-GTNH, Logistics Pipes 1.5.39-GTNH, Storage Drawers 2.2.31-GTNH, AE2 rv3-beta-1104-GTNH).
 
-Status: plan only. Nothing below is built except `tests/ifmode.lua`.
+Status: first version built (see ARCHITECTURE.md, INSTALL.md); passes the simulator, not yet tested in game.
 
 ---
 
