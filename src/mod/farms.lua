@@ -355,7 +355,18 @@ local function tickFarm(name)
       if P.soilLeft > 0 then P.soilLeft = push(P.soil, P.soilLeft) end
       if P.soilLeft <= 0 and P.seedLeft > 0 then P.seedLeft = push(c.seed, P.seedLeft) end
       touch()
-      if failed then
+      -- Logistics Pipes refuses every request while its network has no power: say so once and keep trying (the farm
+      -- did nothing wrong, so this never makes it a FAULT)
+      local nopower = failed and tostring(err):find("NO_POWER", 1, true) ~= nil
+      if nopower then
+        log.alert("lp:power", "error", "The Logistics Pipes network has no power, so nothing can be sent: connect a powered "
+          .. "Logistics Power Junction (or a Power Provider) to it")
+      elseif not failed or progressed then
+        log.clear("lp:power")
+      end
+      if failed and nopower then
+        return                          -- wait for power; f.sending keeps what is left to send
+      elseif failed then
         if not progressed then f.tries = (f.tries or 0) + 1 end
         log.warn("farms: %s: send failed: %s", name, tostring(err))
         if f.tries >= 3 then f.sending = nil; fault(name, f, "could not send items: " .. tostring(err)) end

@@ -775,6 +775,7 @@ class World:
         self.lp_idents = {}              # identifier key -> item ident, shared by every pipe
         self._lp_keys = {}
         self.lp_delay = lp_delay
+        self.lp_powered = True           # False: every request is refused with NO_POWER (no Logistics Power Junction)
         self.nav_origin = nav_origin
         self.nav_range = 128
         self.bindings = []               # (kind, targets, redstone component, side, colour)
@@ -885,6 +886,7 @@ class World:
     def lp_request(self, pipe, idn, amount):
         """Returns "DONE" and the requested list, or an error status. Items leave storage now and arrive after
         lp_delay ticks (back into storage if the inventory is full)."""
+        if not self.lp_powered: return "NO_POWER", []
         have = self.storage.items.get(idn)
         amount = int(amount)
         if have is None or amount <= 0: return "MISSING", []

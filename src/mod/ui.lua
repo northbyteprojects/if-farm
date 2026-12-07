@@ -475,7 +475,7 @@ local function drawOverview(y0, y1, w)
     screen.table(1, y, {
       { title = "Farm", w = 8 }, { title = "T", w = 1 }, { title = "Crop", flex = 1 }, { title = "Mode", w = 6 },
       { title = "State", w = 9 }, { title = "Seeds", w = 6, align = "r" }, { title = "Run", w = 7, align = "r" },
-      { title = "Flag", w = 5 } }, rows, { maxRows = maxRows })
+      { title = "Flag", w = 5 } }, rows, { maxRows = maxRows, sel = S.sel.farm or 1 })
     y = y + 1 + math.max(1, math.min(#rows, maxRows))
     if #rows == 0 then screen.text(2, y - 1, "no farms in the config", c.dim) end
     if #rows > maxRows then screen.text(2, y, "... " .. (#rows - maxRows) .. " more farms", c.dim); y = y + 1 end
@@ -1242,8 +1242,43 @@ end
 
 ------------------------------------------------------------------ main draw and input
 
+-- page 1 keys: Up/Down pick a farm; Enter on a FAULT farm asks which mode its controller is in now, then clears it
+local FAULT_MODES = { [105] = "input", [73] = "input", [102] = "farm", [70] = "farm", [111] = "output", [79] = "output",
+  [117] = "unknown", [85] = "unknown" }
+
+local function keyOverview(code, char)
+  local okl, names = call("farms", "list")
+  names = okl and list(names) or {}
+  if S.faultPrompt then
+    local name = S.faultPrompt
+    if code == 1 then S.faultPrompt = nil; return true end
+    local mode = char and FAULT_MODES[char]
+    if mode then
+      S.faultPrompt = nil
+      local ok, done = call("farms", "clearFault", name, mode)
+      if ok and done then setMsg(name .. ": fault cleared (controller in " .. mode .. " mode)", "ok")
+      else setMsg(name .. " is not in FAULT any more", "warn") end
+    end
+    return true
+  end
+  if navigate(code, #names, "farm", 5) then return true end
+  if code == 28 or code == 156 then
+    local name = names[S.sel.farm or 1]
+    local okg, f = call("farms", "get", name)
+    if name and okg and type(f) == "table" and f.state == "FAULT" then S.faultPrompt = name
+    elseif name then setMsg(name .. " has no fault to clear", "warn") end
+    return true
+  end
+  return false
+end
+
 local PAGES = {
-  { draw = drawOverview, help = "1-7 / F1-F7 pages   C confirm manual click" },
+  { draw = drawOverview, key = keyOverview, help = function()
+      if S.faultPrompt then
+        return S.faultPrompt .. ": which mode is the controller in now? I input  F farm  O output  U don't know   (Esc cancels)"
+      end
+      return "Up/Down pick a farm   Enter clear its FAULT   1-7 pages   C confirm manual click"
+    end },
   { draw = drawResources, key = keyResources, help = "Arrows move   Enter edit (number or 5%)   Esc cancel   C confirm click" },
   { draw = drawSeeds, key = function(code) return navigate(code, 1000, "seeds", 10) end, help = "Up/Down scroll" },
   { draw = drawJobs, key = function(code) return navigate(code, 1000, "jobs", 10) end, help = "Up/Down scroll   C confirm manual click" },
@@ -1291,6 +1326,7 @@ local function switchPage(n)
   if n < 1 or n > #TABS then return end
   S.edit = nil
   S.confirm = nil
+  S.faultPrompt = nil
   endDrive()
   if n == 7 then S.page = 7; openEditor(); return end
   S.page = n

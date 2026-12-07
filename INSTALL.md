@@ -69,7 +69,9 @@ No hard disk, screen or keyboard: the robot gets its program from the main compu
 | Wireless Activity Detector Cover | On another hidden controller face, mode "Machine enabled", inverted. One per farm |
 | Advanced Redstone Receiver (External) per signal | On a machine hull next to the Redstone I/O block (or a bundled cable into it); see C3 |
 
-Storage: your drawer controllers with an LP chassis (Provider + Polymorphic ItemSink), exactly as in the tests.
+Storage: your drawer controllers, each with a Logistics Chassis Mk2 (or bigger) holding a Provider module (MK2 sends a
+stack at a time, so it loads faster) and a Polymorphic ItemSink module. Plus a **Logistics Power Junction**, powered: a
+Logistics Pipes network without power refuses every request. See C5.
 
 ---
 
@@ -109,6 +111,13 @@ card): that works too, with the case's own side names, as the old redstone_watch
 cable), with power. Run OC cable from the case to each farm's request pipe and transposer. Fill the case with
 everything from the table except the if-farm EEPROM: put the **Lua BIOS** EEPROM in for now, and the OpenOS floppy in
 the floppy slot.
+
+**C5. Storage and power.** Join the drawer controllers to the same Logistics Pipes network as the farms' request pipes
+and output-bus pipes (chassis with Provider + Polymorphic ItemSink on each controller). Connect a Logistics Power Junction
+to that network and power it (EU or RF). Without power the screen shows the alert "The Logistics Pipes network has no
+power" and nothing is sent; it carries on by itself once the junction is powered. Seeds and sub-soil blocks go in the
+drawers too (a slot per seed type; seeds with different stats need separate slots). No pipe needs to touch the computer:
+it counts storage and sends items through the farms' request pipes.
 
 ### D. Flashing the chips (OpenOS, once)
 
@@ -177,6 +186,11 @@ the same way (router UUIDs too). Pasting with the middle mouse button also works
 ### F. Testing in the creative world
 
 Do these in order; each builds on the one before.
+
+**A farm in FAULT** (red on page 1, with an alert saying why) waits for you. Fix the cause, then on page 1 pick the
+farm with Up/Down, press Enter, and say which mode its controller is in now (I input, F farm, O output, U don't know;
+check it on the controller, but don't click it with a screwdriver: that changes the mode). The farm then starts over
+from empty.
 
 **F1. Counting.** Page 2 should show the stock of your listed products and page 3 your seeds, with real drawer
 counts. Page 6 should say "ok" for each farm (its request pipe found).
