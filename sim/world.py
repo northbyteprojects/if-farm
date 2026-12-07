@@ -472,10 +472,14 @@ class Farm:
             self.set_mode({"input": "farm", "farm": "output", "output": "input"}[self.mode])
             return True, "block_activated"
         if item.kind == "softMallet":
+            # GregTech tool modes: 0 toggles, 1 only enables, 2 only disables (BaseMetaTileEntity.onRightclick)
             self._wear(item)
-            self.enabled = True
+            mode = getattr(item, "mode", 0) or 0
+            was = self.enabled
+            self.enabled = True if mode == 1 else (False if mode == 2 else not was)
             self.refresh()
-            self.note("enabled by mallet")
+            self.note("%s by mallet" % ("enabled" if self.enabled else "disabled"))
+            if self.enabled and not was: self.wake("switched on")
             return True, "block_activated"
         return False, "block_activated"
 
@@ -483,11 +487,36 @@ class Farm:
         item.wear += 1
 
     def set_mode(self, new):
-        w = self.world
+        """A screwdriver click. Like MTEIndustrialFarm.setMachineMode, it schedules no recipe check: a farm that is
+        busy (farm mode, running) picks the new mode up at the end of its cycle, but an idle one (loaded in input
+        mode, or never started) stays idle until something wakes it (a mallet switching it on, its GUI, or a change
+        in a hatch, which input mode gets from the arriving seeds)."""
+        busy = self.mode == "farm" and self.running_for_output()
         old, self.mode = self.mode, new
-        self._from_farm = old == "farm"
         self.gen += 1
         self.note("mode %s -> %s" % (old, new))
+        if new != "input" and not busy:
+            self.asleep = True
+            self.note("idle after the mode change: no recipe check until woken")
+            self.world.refresh_signals()
+            return
+        self.asleep = False
+        self._start(old, new)
+
+    def wake(self, why):
+        """Something made GregTech check the recipe (hasWorkJustBeenEnabled, the GUI, a hatch change)."""
+        if not getattr(self, "asleep", False): return
+        self.asleep = False
+        self.note("woken (%s)" % why)
+        self.gen += 1
+        self._start("input" if self.mode == "output" else None, self.mode)
+
+    def open_gui(self):
+        self.wake("GUI opened and closed")
+
+    def _start(self, old, new):
+        w = self.world
+        self._from_farm = old == "farm"
         gen = self.gen
         if new == "input":
             self.schedule_load()

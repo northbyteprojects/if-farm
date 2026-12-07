@@ -35,6 +35,18 @@ test.
 - Out of water: the farm stops. Out of enriched fertiliser with a Fertilization Unit: the farm stops ("Not enough
   Enriched Fertilizer"). Regular fertiliser isn't accepted with that unit.
 
+### A mode change wakes nothing (`MTEIndustrialFarm.setMachineMode`, CropsNH 2.0.142)
+
+GregTech's `MTEMultiBlockBase.setMachineMode` calls `scheduleRecipeCheckImmediate()`; the Industrial Farm overrides it
+without that call (still so on CropsNH master and 2.1.1; GTNH 2.9.2 ships the same 2.0.142 jar), and it has no periodic
+checks (`doPeriodicChecks` false). So after a screwdriver click an idle farm checks nothing until something else does:
+a hatch whose contents change (`MTEHatch.notifyWatchers`, which is why input mode loads by itself), switching it on
+(`hasWorkJustBeenEnabled`), or its GUI (marks the inventory changed). A running farm re-checks at the end of each
+cycle, so farm -> output while farming works. The controller adds a "kick" to the last click of a change to farm
+mode, and to output mode when the farm never started: robots click a soft mallet twice (GregTech tool mode 0 toggles,
+1 only enables, 2 only disables), manual prompts say to open and close the GUI. Restart jobs check the farm is
+really off before their mallet click, so a toggling mallet never switches a running farm off.
+
 ### Clicking with a robot (`BaseMetaTileEntity.onRightclick`)
 
 - A screwdriver right-click on a machine reaches `onScrewdriverRightClick` from a robot (tested: `tests/ifmode.lua`

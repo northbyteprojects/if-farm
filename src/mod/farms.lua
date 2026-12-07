@@ -72,12 +72,19 @@ local function cancelPending(f)
   for _, p in ipairs(old) do pcall(jobs.cancel, p.id) end
 end
 
+-- The Industrial Farm does not check its recipe after a screwdriver mode change (MTEIndustrialFarm.setMachineMode
+-- skips GregTech's scheduleRecipeCheckImmediate) and has no periodic check, so a farm that is idle when it is switched
+-- stays idle until something wakes it: a change in a hatch, switching it off and on (soft mallet twice), or its GUI.
+-- A farm switched while it runs is fine (it checks at the end of its cycle). So the last click of a change to farm
+-- mode (always from idle: loaded in input mode) or to output mode from a farm that never started gets a "kick".
 local function requestClicks(name, f, to)
   if #f.pending > 0 then return end
   local steps = path(f.mode, to)
   local prio = priorityOf(f)
-  for _, s in ipairs(steps) do
-    local id = jobs.request{ kind = "click", farm = name, from = s.from, to = s.to, priority = prio, visit = f.visit }
+  local kick = to == "farm" or (to == "output" and f.unload ~= nil and f.unload.idle == true)
+  for i, s in ipairs(steps) do
+    local id = jobs.request{ kind = "click", farm = name, from = s.from, to = s.to, priority = prio, visit = f.visit,
+                             kick = (kick and i == #steps) or nil }
     if id then
       f.pending[#f.pending + 1] = { id = id, from = s.from, to = s.to }
       f.pendingClick = id
@@ -218,7 +225,9 @@ function M.release(name, nextCrop)
   cancelPending(f)
   f.nextCrop = nextCrop
   f.visit = newVisit(name)
-  f.unload = { base = stock.count((crops.get(f.crop) or {}).seed or "") or 0, loaded = f.seeds or 0 }
+  -- idle: never started (STARTING), so switching it to output wakes nothing (see requestClicks)
+  f.unload = { base = stock.count((crops.get(f.crop) or {}).seed or "") or 0, loaded = f.seeds or 0,
+               idle = f.state == "STARTING" }
   setState(name, f, "UNLOADING", nextCrop and "swap" or "")
   log.info("farms: %s unloads %s", name, f.crop or "?")
   requestClicks(name, f, "output")

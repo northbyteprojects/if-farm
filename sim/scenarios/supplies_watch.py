@@ -15,11 +15,11 @@ def run():
     old = 'supplies = { mode = "manual", min = { screwdriver = 2, softMallet = 1, ductTape = 4 } },'
     assert old in r.cfg
     new = ('supplies = { mode = "manual", transposer = "%s", side = 3, '
-           'min = { screwdriver = 5, softMallet = 1, ductTape = 4 } },') % t.address
+           'min = { screwdriver = 7, softMallet = 1, ductTape = 4 } },') % t.address
     r.main.hdd.put("/ifarm/config.lua", r.cfg.replace(old, new))
     r.main.start()
-    # the chest holds 4 screwdrivers, 2 soft mallets and 16 tape: screwdrivers are below 5
-    rig.run_until(lambda: rig.screen_has(r.main, "Supply chest: 4 screwdrivers left (minimum 5)") or bool(rig.sim.errors),
+    # the chest holds 6 screwdrivers, 6 soft mallets and 16 tape: screwdrivers are below 7
+    rig.run_until(lambda: rig.screen_has(r.main, "Supply chest: 6 screwdrivers left (minimum 7)") or bool(rig.sim.errors),
                   timeout=120, what="the screwdriver alert\n" + rig.screen_text(r.main)[:900])
     rig.assert_no_crash()
     assert not rig.screen_has(r.main, "soft mallets left"), "soft mallets are fine but an alert is shown"

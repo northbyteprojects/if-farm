@@ -49,7 +49,7 @@ No hard disk, screen or keyboard: the robot gets its program from the main compu
 |---|---|
 | Charger | The robot's home. Right-click it once with a screwdriver (or wrench) so it charges with no redstone signal. Up to 5 robots can touch one Charger (one side takes the power cable) |
 | GregTech Battery Charger, any tier that fits your toolbox battery | The shared toolbox pool. Put 1 toolbox in to start; more later |
-| Supply chest | Screwdrivers, soft mallets, duct tape |
+| Supply chest | Screwdrivers, soft mallets (left in their default **toggle** mode: the robots use them to switch a farm off and on again, see below), duct tape |
 | Refill chest | A toolbox missing a tool is dropped here for you to restock |
 | Field Engineer's Toolbox, filled | Wrench, screwdriver, soft mallet, hard hammer (or jackhammer), crowbar, soldering iron, solder, charged battery. Electric versions work |
 | Soft mallet in the toolbox | Set to mode "enable only" if you can (a toggling mallet also works) |
@@ -87,7 +87,8 @@ at most 8 blocks above the block under them; flying over the farms is fine.
 redstone signal (a second click switches it back to needing one; with no redstone touching it, the robot's energy
 bar filling up tells you which way it is). Place the toolbox Battery Charger, the supply chest and the refill chest,
 each with a free block in front where the robot can stand facing it. Put the filled toolbox in the Battery Charger,
-and 4 screwdrivers, 2 soft mallets and 16 duct tape in the supply chest. Keep the base and the farms on the same map
+and 2 screwdrivers and 2 soft mallets per robot (each robot carries one of each, the rest replace worn-out ones)
+and 16 duct tape in the supply chest. Keep the base and the farms on the same map
 (the navigation upgrade's map; zoom it out until it covers both).
 
 **C3. Signals.** Each signal is one Advanced Redstone Receiver (External) on a GregTech machine hull, on the same
@@ -191,6 +192,12 @@ Do these in order; each builds on the one before.
 farm with Up/Down, press Enter, and say which mode its controller is in now (I input, F farm, O output, U don't know;
 check it on the controller, but don't click it with a screwdriver: that changes the mode). The farm then starts over
 from empty.
+
+**A farm idle after a mode change.** The Industrial Farm (CropsNH 2.0.142, also in GTNH 2.9.2) does not check
+its recipe after a screwdriver mode change, so a farm that was idle stays idle: after loading, switched to farm mode,
+it just sits there. A farm switched while it runs is fine. With no robots, the click prompt for those changes ends
+"then open and close its GUI so it starts": do that. Robots instead click the soft mallet twice (off, then on), which
+makes it check; that needs a toggling mallet (the default mode).
 
 **F1. Counting.** Page 2 should show the stock of your listed products and page 3 your seeds, with real drawer
 counts. Page 6 should say "ok" for each farm (its request pipe found).

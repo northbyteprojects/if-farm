@@ -523,6 +523,15 @@ scenario in `sim/scenarios/` and prints PASS/FAIL per scenario.
   (`confirmSteps`).
 - **Disabled crops** are released from STARTING too (a farm loaded and waiting for its start click), not only FARMING.
   A farm going two modes on gets one click job per step; manual prompts say "step i of n, on the way to <mode>".
+- **Waking an idle farm:** the Industrial Farm checks nothing after a screwdriver mode change (PLAN.md section 1,
+  "A mode change wakes nothing"). `farms.requestClicks` marks the last click of a change to farm mode, or to output
+  mode from a farm that never started (`f.unload.idle`), with `kick`; the click job then adds two soft mallet clicks
+  (off, on) and asks for a mallet in its tools step, and the manual prompt adds "then open and close its GUI".
+  Restart jobs check `farmOn` before their mallet click.
+- **Tools carried:** an idle robot looks at its inventory once (again after every job) and queues `fetch` jobs
+  (priority 0.2) for a missing screwdriver or soft mallet.
+- **Walls learned on a trip** do not count toward giving up (`MAX_LEARN` 60): only a failed move into a cell the map
+  already had as a wall does (`MAX_REPLAN` 5).
 - **Extra functions** beyond the contract (`farms.clearFault`, `robots.rebootAll`, `robots.unregistered`,
   `config.crop`, ...) are documented in each module's header.
 

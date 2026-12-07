@@ -157,7 +157,15 @@ def py_farm_model(rig):
     if st != "DONE" or f.seed_count != 100: bad.append("input mode loaded %d of 100 seeds (status %s)" % (f.seed_count, st))
     if f.capacity != 121: bad.append("tier 1 capacity %d" % f.capacity)
     if f.click(screwdriver, W.OPP[f.front])[0]: bad.append("a click on the wrong face was accepted")
-    if not f.click(screwdriver, f.front)[0] or f.mode != "farm": bad.append("screwdriver did not start the farm")
+    if not f.click(screwdriver, f.front)[0] or f.mode != "farm": bad.append("screwdriver did not switch to farm mode")
+    # like MTEIndustrialFarm.setMachineMode: an idle farm checks nothing after a mode change until woken
+    rig.sim.run(seconds=12)
+    if w.storage.count_key("minecraft:carrot:0") != 0: bad.append("an idle farm started by itself after a mode change")
+    # a toggling mallet: off, then on wakes it (hasWorkJustBeenEnabled)
+    f.click(mallet, f.front)
+    if f.enabled: bad.append("a toggling mallet did not switch the farm off")
+    f.click(mallet, f.front)
+    if not f.enabled: bad.append("a toggling mallet did not switch the farm on again")
     rig.sim.run(seconds=61)                         # 12 cycles of 5 s, and the bus drains 0.5 s later
     got = w.storage.count_key("minecraft:carrot:0")
     if got != 12 * 10: bad.append("carrots after 12 cycles: %d (want 120)" % got)
@@ -173,6 +181,10 @@ def py_farm_model(rig):
     if f.enabled: bad.append("switched-off farm came back without a mallet")
     f.click(mallet, f.front)
     if not f.enabled: bad.append("mallet did not enable")
+    only_on = W.make_tool("softMallet")
+    only_on.mode = 1                                # GregTech tool mode 1: enable only
+    f.click(only_on, f.front)
+    if not f.enabled: bad.append("an enable-only mallet switched the farm off")
     f.click(screwdriver, f.front)                   # -> output
     rig.sim.run(seconds=12)
     if f.mode != "output" or f.seed_count != 0: bad.append("output mode kept %d seeds" % f.seed_count)

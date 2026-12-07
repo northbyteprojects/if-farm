@@ -23,9 +23,11 @@ local CHARGE_PRIO = 5e8       -- a charge job for a low robot: before everything
 local LOW_ENERGY = 0.30
 local CRIT_ENERGY = 0.10      -- below this even maintenance waits for the Charger
 local CHARGE_DONE = 0.95
+local STOCK_PRIO = 0.2        -- an idle robot's own fetch of a missing screwdriver / soft mallet (real work comes first)
 local IDLE_CHARGE = 0.75      -- an idle robot below this joins the Charger queue; charged (CHARGE_DONE) it parks again
 local CHARGE_TIMEOUT = 900
-local MAX_REPLAN = 5
+local MAX_REPLAN = 5           -- failed moves into cells the map already had as walls, per trip
+local MAX_LEARN = 60          -- new walls learned in one trip (a fresh map around a busy base needs a few dozen)
 local MAX_BUMPS = 60          -- waits for other robots in the way during one trip (about 2 minutes)
 local WAIT_MAX = 900          -- seconds a robot waits for a spot another robot holds before the step fails
 local TOOLBOX_WAIT = 600      -- seconds a maintenance job waits for a toolbox to come back before using tape alone
@@ -97,13 +99,17 @@ local function buildSteps(job)
     local n = modeDelta(job.from, job.to)
     if n > 0 then
       local spot = "click:" .. job.farm
-      add({ "tools", need = { "screwdriver" } })
+      add({ "tools", need = job.kick and { "screwdriver", "mallet" } or { "screwdriver" } })
       add({ "goto", spot = spot })
       add({ "click", tool = "screwdriver", spot = spot, n = n })
+      -- wake the farm (see farms.requestClicks): soft mallet off, then on; switching on makes GregTech check
+      if job.kick then add({ "click", tool = "mallet", spot = spot, n = 2 }) end
     end
   elseif job.kind == "restart" then
     local spot = "click:" .. job.farm
     add({ "tools", need = { "mallet" } })
+    -- already on again (a kick's brief off, or someone else): a toggling mallet would switch it off, so stop here
+    add({ "check", name = "farmOn", farm = job.farm, skip = 3 })
     add({ "goto", spot = spot })
     add({ "click", tool = "mallet", spot = spot })
     add({ "check", name = "farmOn", farm = job.farm, wait = SETTLE, failAlert = true })
@@ -222,7 +228,7 @@ function jobs.request(spec)
   end
   local job = { id = S.nextId, kind = kind, farm = spec.farm, group = spec.group, from = spec.from, to = spec.to,
                 item = spec.item, priority = prio, status = "queued", created = now(), step = 1, robot = spec.robot,
-                state = {} }
+                kick = spec.kick, state = {} }
   S.nextId = S.nextId + 1
   job.steps = buildSteps(job)
   job.visit = spec.visit or firstGoto(job) or ("job" .. job.id)
@@ -307,6 +313,8 @@ function jobs.manualPrompts()
           for i, x in ipairs(l) do if x == j then idx = i end end
           text = text .. string.format("; step %d of %d, on the way to %s mode", idx, #l, tostring(l[#l].to))
         end
+        -- the farm does not start by itself after this change (farms.requestClicks): its GUI wakes it
+        if j.kick then text = text .. ", then open and close its GUI so it starts" end
       else
         text = j.farm .. ": the farm switched itself off; right-click the controller with a soft mallet"
       end
@@ -628,7 +636,7 @@ gotoSpot = function(rs, spotName, opt)
   log.clear("wait:" .. rs.addr)
   local target = { x = spot.x, y = spot.y, z = spot.z }
   rs.claim = nav.key(target)
-  local replans, bumps, suspect = 0, 0, {}
+  local replans, bumps, suspect, learned = 0, 0, {}, 0
   local function fail(msg) rs.claim = nil return false, msg end
   while true do
     while rs.driving do rt.sleep(1) end
@@ -658,7 +666,8 @@ gotoSpot = function(rs, spotName, opt)
         if who == "near" then suspect[bk] = (suspect[bk] or 0) + 1 if suspect[bk] < 2 then who = "at" end end
         local wall = (why:find("solid", 1, true) or why:find("impossible", 1, true)) and who ~= "at"
         if wall and not nav.isSpotCell(res.blocked) then
-          replans = replans + 1
+          -- a wall the map did not know is progress (a new base is learned wall by wall); the same wall again is not
+          if nav.isBlocked(res.blocked) then replans = replans + 1 else learned = learned + 1 end
           nav.markBlocked(res.blocked)
         elseif wall then
           replans = replans + 1                 -- a spot's own cell is never a wall: something stands there
@@ -686,7 +695,7 @@ gotoSpot = function(rs, spotName, opt)
     else
       return fail(err)
     end
-    if replans > MAX_REPLAN or bumps > MAX_BUMPS then
+    if replans > MAX_REPLAN or bumps > MAX_BUMPS or learned > MAX_LEARN then
       log.alert("nav:" .. spotName, "warn", "Robot " .. short(rs.addr) .. " found no way to " .. spotName ..
         (bumps > MAX_BUMPS and " (other robots in the way)" or ""))
       return fail("no route to " .. spotName)
@@ -1206,7 +1215,7 @@ local function runnerLoop(rs)
     local rec = robots.get(rs.addr)
     if rec and rec.helloAt ~= rs.helloAt then
       rs.helloAt = rec.helloAt
-      rs.pos, rs.at, rs.handOk = nil, nil, false
+      rs.pos, rs.at, rs.handOk, rs.stocked = nil, nil, false, nil
     end
     if not (rec and rec.online) then
       rt.sleep(2)
@@ -1228,6 +1237,7 @@ local function runnerLoop(rs)
       end
       if job then
         idleSince = nil
+        if job.kind ~= "fetch" then rs.stocked = nil end      -- look at the tools again once this job is done
         local ok, err = pcall(runJob, rs, job)
         if not ok then
           log.error("jobs: job %d crashed: %s", job.id, tostring(err))
@@ -1238,6 +1248,24 @@ local function runnerLoop(rs)
         idleSince = idleSince or now()
         -- another robot needs this cell
         if rs.yieldReq then stepAside(rs, true) end
+        -- carry a screwdriver and a soft mallet at all times, so a mode click and the kick after it (two mallet
+        -- clicks, farms.requestClicks) never wait for a trip to the supply chest. Checked once when idle, and again
+        -- after every job (a tool may have broken).
+        if not rs.stocked and now() - idleSince > 5 and nav.spot("supply") then
+          rs.stocked = true
+          local inv = inventory(rs, true)
+          if inv then
+            local hasDriver = (inv.hand and kindOf(inv.hand) == "screwdriver") or findKind(inv, "screwdriver")
+            for _, item in ipairs({ hasDriver and "" or "screwdriver", findKind(inv, "mallet") and "" or "mallet" }) do
+              if item ~= "" then
+                jobs.request({ kind = "fetch", robot = rs.addr, item = item, priority = STOCK_PRIO })
+                log.info("jobs: robot %s fetches a %s to carry", short(rs.addr), item)
+              end
+            end
+          else
+            rs.stocked = false
+          end
+        end
         -- idle robots wait on a park cell; below IDLE_CHARGE they queue for the Charger, and once charged they leave
         -- it again (doCharge), so the charge cells stay free for the next robot
         if now() - idleSince > 10 then

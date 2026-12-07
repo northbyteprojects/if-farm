@@ -77,7 +77,7 @@ return {
     -- transposer = "00000000-0000-0000-0000-000000000000",
     -- side = 1,
     -- You are warned when the chest holds fewer than this many of each:
-    min = { screwdriver = 4, softMallet = 1, ductTape = 16 },
+    min = { screwdriver = 2, softMallet = 2, ductTape = 16 },   -- spares: every robot already carries one of each
   },
 
   -- Your Industrial Farms. One entry per farm. Names must be different from each other.

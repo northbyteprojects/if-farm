@@ -53,8 +53,8 @@ def base_rig(farms=1, robots=1, tier=2, resources=None, crops=None, seeds=60, ri
     r.toolbox_charger = w.add_toolbox_charger((2, 64, 0), slots=4)
     r.supply = w.add_chest((3, 64, 0), "supply", 27)
     r.refill = w.add_chest((4, 64, 0), "refill", 27)
-    r.supply.put(W.make_tool("screwdriver"), W.make_tool("screwdriver"), W.make_tool("screwdriver"),
-                 W.make_tool("screwdriver"), W.make_tool("softMallet"), W.make_tool("softMallet"), W.make_tape(16))
+    r.supply.put(*[W.make_tool("screwdriver") for _ in range(6)], *[W.make_tool("softMallet") for _ in range(6)],
+                 W.make_tape(16))
     if with_toolbox: r.toolbox_charger.put(W.make_toolbox())
 
     r.main = rig.add_main(preinstall=True, start=False)

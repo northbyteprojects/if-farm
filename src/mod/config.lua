@@ -22,7 +22,7 @@ local DEFAULTS = {
   ae2 = { exportBuses = {} },
   redstone = {},
   spots = {},
-  supplies = { mode = "manual", min = { screwdriver = 4, softMallet = 1, ductTape = 16 } },
+  supplies = { mode = "manual", min = { screwdriver = 2, softMallet = 2, ductTape = 16 } },
   farms = {},
   maintGroups = {},
   robots = {},
