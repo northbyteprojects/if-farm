@@ -107,9 +107,10 @@ local function buildSteps(job)
     end
   elseif job.kind == "restart" then
     local spot = "click:" .. job.farm
+    -- already on again (switched on by someone else): a toggling mallet would switch it off, so stop here, before
+    -- even fetching a mallet
+    add({ "check", name = "farmOn", farm = job.farm, skip = 4 })
     add({ "tools", need = { "mallet" } })
-    -- already on again (a kick's brief off, or someone else): a toggling mallet would switch it off, so stop here
-    add({ "check", name = "farmOn", farm = job.farm, skip = 3 })
     add({ "goto", spot = spot })
     add({ "click", tool = "mallet", spot = spot })
     add({ "check", name = "farmOn", farm = job.farm, wait = SETTLE, failAlert = true })

@@ -527,7 +527,8 @@ scenario in `sim/scenarios/` and prints PASS/FAIL per scenario.
   "A mode change wakes nothing"). `farms.requestClicks` marks the last click of a change to farm mode, or to output
   mode from a farm that never started (`f.unload.idle`), with `kick`; the click job then adds two soft mallet clicks
   (off, on) and asks for a mallet in its tools step, and the manual prompt adds "then open and close its GUI".
-  Restart jobs check `farmOn` before their mallet click.
+  The "switched off" signal must stay on for 5 s (`maint` OFF_FOR) before a restart job is queued, so a kick's
+  second-long off asks for nothing, and restart jobs check `farmOn` before anything else (even fetching a mallet).
 - **Tools carried:** an idle robot looks at its inventory once (again after every job) and queues `fetch` jobs
   (priority 0.2) for a missing screwdriver or soft mallet.
 - **Walls learned on a trip** do not count toward giving up (`MAX_LEARN` 60): only a failed move into a cell the map

@@ -1,7 +1,8 @@
 """The Industrial Farm does not check its recipe after a screwdriver mode change (CropsNH 2.0.142), so a farm loaded
 in input mode and switched to farm mode stays idle until woken. Without robots the prompt says to open and close its
 GUI, and the farm only starts once that is done. With a robot, it clicks a (toggling) soft mallet twice after the
-switch: the farm runs, ends up switched on, and the robot keeps a mallet with it (it stocks one when idle)."""
+switch: the farm runs, ends up switched on, the robot keeps a mallet with it (it stocks one when idle), and the kick's
+brief "switched off" signal asks for no restart."""
 import rigs
 import world as W
 
@@ -43,3 +44,6 @@ def run():
     assert f2.mode == "farm" and not getattr(f2, "asleep", False)
     carried = [s for s in body.slots if s is not None and s.kind == "softMallet"]
     assert carried, "the robot does not carry a soft mallet"
+    # the kick's second-long "switched off" is no reason for a restart job (maint waits OFF_FOR seconds)
+    log = (r2.main.hdd.get_text("/ifarm/log.old.txt") or "") + (r2.main.hdd.get_text("/ifarm/log.txt") or "")
+    assert "restart requested" not in log, [l for l in log.splitlines() if "restart" in l]

@@ -10,10 +10,12 @@ local M = {}
 local SCAN = 5          -- seconds between reads (also on redstone_changed)
 local RESTART_EVERY = 30
 local RESTART_TRIES = 3
+local OFF_FOR = 5       -- seconds a farm must stay switched off before a restart is asked for: a robot's wake-up kick
+                        -- (soft mallet off, then on, jobs.lua) switches it off for about a second, and that is no reason
 
 local groups, off = {}, {}          -- id -> bool, farm -> bool
 local prevGroups, prevOff = {}, {}
-local lastRestart, restartTries = {}, {}
+local lastRestart, restartTries, offSince = {}, {}, {}
 local proxyAddr
 local perColour = nil               -- nil unknown, true if getBundledInput(side) is not a table here
 
@@ -124,7 +126,10 @@ function M.scan()
 
     if not isOff then
       restartTries[name] = nil
+      offSince[name] = nil
       log.clear("off:" .. name)
+    elseif not offSince[name] or now() - offSince[name] < OFF_FOR then
+      offSince[name] = offSince[name] or now()     -- looked at again on the next scan (at most SCAN seconds away)
     else
       local f = farms.get(name)
       local running = f and (f.state == "STARTING" or f.state == "FARMING")
