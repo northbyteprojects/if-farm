@@ -530,6 +530,19 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   also reports the toolbox's own `charge`/`maxCharge` as its battery's charge, so battery level needs no NBT parsing.
   Toolbox slots seen: 0, 1, 2, 3 tools, 4 solder, 7 battery, 8, 9 tools, 10 soldering iron.
 
+### Toolbox charging and tools (`MTEHatchMaintenance`, `MTEBasicBatteryBuffer`, `ItemGTToolbox`)
+
+- A GT Battery Charger charges a whole toolbox (seen in game). It takes any electric item of its tier into an empty
+  slot from any side and lets anything be pulled from any side, so a robot can drop a toolbox in and take it back out
+  (`inventory_controller.dropIntoSlot` / `suckFromSlot`) and read its charge first (`getStackInSlot(side, slot)`), so
+  no timers are needed. Plan: two toolboxes per robot, one carried and one in the charger; swap when the carried
+  one's battery is low.
+- A toolbox click runs every tool slot through the hatch's normal tool check: a tool fixes its problem if it is in
+  GT's list for that tool (wrench, screwdriver, soft mallet, hard hammer or jackhammer, crowbar, soldering iron) and
+  can take 1 damage or 1,000 EU. So electric wrench, screwdriver and jackhammer should work (not yet tested), and the
+  toolbox keeps every electric tool in it charged from its battery. Soft mallet and crowbar stay non-electric.
+- Duct tape fixes all 6 problems with one roll (one roll used per click). The toolbox goes first to save tape.
+
 ---
 
 ## 16. Decisions
