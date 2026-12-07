@@ -340,22 +340,66 @@ some charge), or swap in an empty one.
 **Test 15.4 (does the iron recharge inside the robot?), on the robot:** `robot_inv watch 300` (5 minutes; it prints
 every 15 s).
 
-**Test 15.5 (fixing maintenance), on the robot:**
+**Test 15.5 (fixing maintenance) and 15.13 (restarting a farm):**
 
-1. Drive the robot so it stands directly in front of the farm's **Maintenance Hatch front face** (the face with the
-   hatch's picture), facing it. **Don't break the robot to move it: in creative mode a broken block drops nothing, so the
-   robot would be gone.** Use the `go` script instead, for example `go f 3 l f 2` (forward 3, turn left, forward 2);
-   `go` with nothing after it lists the moves. Robots can fly up to 8 blocks above the ground, so `go u 2` lifts it to
-   a hatch higher up. Run `go` with no moves to check what's in front (it prints "In front: solid" when facing a
-   block).
-2. Make sure the hatch has problems: break and replace it (a new one has all 6).
-3. Run `robot_maint toolbox`.
-4. Open the hatch (right-click it) and note which problems are left.
-5. Run `robot_maint tape`.
-6. Open the hatch again: are all problems gone?
+This uses the toolbox as prepared above. Electric tools (electric wrench, electric screwdriver, jackhammer) work in
+place of the plain ones as long as they're charged; using them here is what tests them.
 
-**Mode switching again** (optional, it passed before): drive the robot in front of a farm controller with `go` and run
-`ifmode 3`.
+*Getting the farm ready.* The maintenance problems live in the farm's **controller**, not the hatch: replacing the
+hatch changes nothing, and a newly placed controller starts with all 6 problems (and switched off).
+
+1. Pick the farm whose controller has the two covers on it (the Wireless Needs Maintenance Cover on its top face, and
+   the Wireless Activity Detector Cover).
+2. Make sure the **other** farm (the one sharing the hatch) has no problems: its controller GUI shows them. A shared
+   hatch hands each fix to whichever controller needs it first, so the other farm must be fully fixed for this test.
+3. Break this farm's controller and place it back in the same spot, facing the same way.
+4. Its covers dropped when you broke it. Put them back with the grid click, on the same faces as before:
+   - **Wireless Needs Maintenance Cover**: frequency **1**, mode **1 issue**.
+   - **Wireless Activity Detector Cover**: frequency **2**, mode **Machine enabled**, **inverted**.
+5. On the main computer, start the signal log and leave it running through all the steps below (10 minutes):
+   ```
+   redstone_watch 600
+   ```
+   Within a few seconds both inputs should be on: maintenance needed, and the farm switched off. (If it runs out
+   before you finish, just start it again; the previous log is kept as `redstone_watch.prev.txt`.)
+
+*Fixing it with the robot.* **Never break the robot to move it: in creative mode a broken block drops nothing, so the
+robot would be gone.** Move it with the `go` script, for example `go f 3 l f 2` (forward 3, turn left, forward 2);
+`go` with nothing after it lists the moves and prints what's in front ("In front: solid" when it faces a block).
+Robots can fly up to 8 blocks above the ground, so `go u 2` lifts it to a hatch higher up.
+
+6. Drive the robot so it is directly in front of the **Maintenance Hatch's front face** (the face with the hatch's
+   picture), facing it.
+7. On the robot:
+   ```
+   robot_maint toolbox
+   ```
+8. Open the hatch (right-click it) and note which problems are left, if any. Close it.
+9. On the robot:
+   ```
+   robot_maint tape
+   ```
+10. Open the hatch again: are all problems gone? Close it.
+11. On the robot, run `robot_inv` again (it records how much charge the electric tools and the battery used).
+
+*Restarting the farm (15.13).* The farm is still switched off: a farm that hit all 6 problems stays off until it's
+switched on with a soft mallet.
+
+12. Open the robot and swap the **Screwdriver** in its tool slot for a **Soft Mallet** (put the screwdriver in the
+    robot's inventory).
+13. Drive the robot so it is directly in front of this farm's **controller front**, facing it.
+14. On the robot:
+    ```
+    ifmode 1
+    ```
+    The mallet click switches the farm on (if the mallet is in its default mode it toggles, so from off it goes on).
+15. Look at the farm: is it running? Watch the computer screen too: both inputs should go off within a few seconds
+    and stay off.
+16. Swap the soft mallet back out for the **Screwdriver**.
+17. Let `redstone_watch` finish (or stop it with Ctrl+C), so its log is complete.
+
+Tell me when you've done these, with what you saw in steps 8, 10 and 15. The logs (`robot_maint`, `robot_inv` on the
+robot, `redstone_watch` on the computer) I read myself.
 
 ---
 
@@ -385,7 +429,7 @@ files are inside your world folder on your PC, so I can read them directly. Tell
 1. The **world's name** (the folder name under `saves`).
 2. Which tests you ran.
 3. Anything only you could see: items arriving in the bus (15.2), which maintenance problems were left (15.5), whether
-   the farm kept running (15.9), whether both robots charged (15.10).
+   the farm switched back on (15.13), whether the farm kept running (15.9), whether both robots charged (15.10).
 
 Uploading logs to a GitHub gist is also built in, for later when the computers run on the server, where I can't read
 the files. It's off unless you set it up, and the tests work the same without it. See `README.md` in this folder.
