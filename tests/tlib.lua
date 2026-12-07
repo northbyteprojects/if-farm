@@ -129,6 +129,29 @@ function t.call(obj, m, ...)
   return nil, tostring(r[2])
 end
 
+-- Method names of a component proxy or of an object a component returned (OpenComputers wraps both as tables whose
+-- fields are the callable methods).
+function t.methods(obj)
+  local names = {}
+  if type(obj) ~= "table" then return names end
+  for k, v in pairs(obj) do
+    if type(k) == "string" and (type(v) == "table" or type(v) == "function") then names[#names + 1] = k end
+  end
+  table.sort(names)
+  return names
+end
+
+-- Every Logistics Pipes pipe the computer is cabled to. In this Logistics Pipes version a pipe component only offers
+-- getPipe(); the object it returns carries the real methods (getRouterUUID, getAvailableItems, makeRequest, ...).
+function t.lppipes()
+  local out = {}
+  for _, c in ipairs(t.find("logisticspipe")) do
+    local pipe, err = t.call(component.proxy(c.address), "getPipe")
+    out[#out + 1] = {address = c.address, pipe = pipe, err = err}
+  end
+  return out
+end
+
 function t.find(pattern)
   local out = {}
   for addr, typ in component.list() do

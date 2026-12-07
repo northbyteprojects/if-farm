@@ -78,6 +78,7 @@ Memory (Tier 1), EEPROM (Lua BIOS).
 | Basic Logistics Pipe | 16 |
 | Request Logistics Pipe | 2 |
 | Logistics Power Junction | 1 |
+| CC Remote Control Upgrade (hidden from NEI: `/give @p LogisticsPipes:item.itemUpgrade 1 40`) | 1 |
 | Seeds of at least 2 different crops (any CropsNH seeds you have) | 16 of each |
 | Any common item (e.g. Cobblestone) | 200 |
 
@@ -242,6 +243,8 @@ The robot needs OpenOS on its own hard disk, installed using the main computer.
 6. From the chassis, lay **Basic Logistics Pipes** towards the main computer.
 7. At the end, place **Request Logistics Pipe A** so it touches an OC Cable that leads to the main computer (or touches
    the computer case directly).
+   Hold the **CC Remote Control Upgrade** and right-click Pipe A (not sneaking) to put it in. Without it, Logistics
+   Pipes won't let the computer reach other pipes through Pipe A (test 15.2).
 8. Lay more Basic Logistics Pipes from the network to **one farm's input bus**, and end with **Request Logistics Pipe
    B** touching that input bus.
 9. Place the **Logistics Power Junction** touching any pipe of the network, and power it from a GregTech cable. (If
