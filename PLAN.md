@@ -544,6 +544,10 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   mallet (12,800 max, so about 128 fixes) and the crowbar (41,500 max, about 415). The maintenance signal went off
   and stayed off while the farm was still switched off. So a full fix costs about 10,300 EU: a 100,000 EU battery
   does about 9.
+- **15.13 passed** (7 Dec 2026). After the toolbox fix, the robot clicked the controller front with a soft mallet
+  (`ifmode 1`, near face named): the farm switched on, and the "switched off" signal went from 15 to 0 and stayed off,
+  with the maintenance signal staying off. (The earlier report of the signal coming back after a fix on a switched-off
+  farm did not happen this time.)
 
 ### Robot clicks name the face (`li.cil.oc.server.component.Agent.use`)
 
