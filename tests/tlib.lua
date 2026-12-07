@@ -18,7 +18,13 @@ local component = require("component")
 local logfile, logname, loglines
 function t.open(name)
   fs.makeDirectory("/home/logs")
-  logfile = io.open("/home/logs/" .. name .. ".txt", "w")
+  local path = "/home/logs/" .. name .. ".txt"
+  -- keep the previous run's log as <name>.prev.txt, so a second run doesn't lose the first
+  if fs.exists(path) then
+    if fs.exists("/home/logs/" .. name .. ".prev.txt") then fs.remove("/home/logs/" .. name .. ".prev.txt") end
+    fs.rename(path, "/home/logs/" .. name .. ".prev.txt")
+  end
+  logfile = io.open(path, "w")
   logname, loglines = name, {}
   local machine = component.isAvailable("robot") and "robot" or "computer"
   t.log("== " .. name .. " on the " .. machine .. " (uptime " .. string.format("%.1f", require("computer").uptime()) .. " s)")

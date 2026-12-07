@@ -500,6 +500,10 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   (OC reads the inventory directly; GT's `getTankInfo` ignores the side), but items only go into a bus through its
   front face, which the request pipe needs. So a farm's input bus wants two outside faces (an edge spot): pipe on the
   front, transposer on a side.
+- **15.11 passed** (7 Dec 2026, reported; the log was overwritten by a second run). Wireless Needs Maintenance Cover
+  on the controller's top face (mode "1 issue", frequency 1) and an Advanced Redstone Receiver (External) on an HV hull
+  touching the computer case: replacing the maintenance hatch turned the computer's redstone input on. Replacing the
+  hatch (all 6 problems) also switched the farm off, which is how the shutdown rule above was found.
 
 ---
 
