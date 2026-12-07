@@ -483,6 +483,15 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   maintenance cover), mode "Machine enabled", inverted: signal 15 when the farm is switched off. It goes to an Advanced
   Redstone Receiver and a bundled colour, like the maintenance signal (so up to 2 colours per farm).
 - The system restarts a farm after a maintenance fix or power return, and alerts on repeated power-loss shutdowns.
+- **Where the problems live:** in the controller (`mWrench`, `mScrewdriver`, ... in `MTEMultiBlockBase`), not the
+  hatch. A new controller starts with all 6; a new hatch changes nothing (seen in game). Tools clicked into the hatch
+  set flags there, and each tick `checkMaintenance` moves them to a controller that still needs them and clears the
+  hatch. With a **shared** hatch, each fix goes to whichever controller ticks first, so when both farms need repair
+  the robot must keep clicking until both farms' signals are clear.
+- **Seen in game:** after a fix on a switched-off farm (all 6 problems), the signal dropped for a second and came back
+  until the farm was switched on with a mallet, then stayed off. So a maintenance job is: toolbox, duct tape, soft
+  mallet ("enable only"), wait a few seconds, re-read the signal, repeat if still on. The signal is never trusted
+  mid-job.
 - (Computronics' adapter driver also has `setWorkAllowed`, but an adapter needs the controller's only free face,
   which the robot uses.)
 
