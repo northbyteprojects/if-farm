@@ -434,6 +434,7 @@ Shown on the screen and written to the log:
 - Farm stopped: no output in Farm mode for several cycles (power, water, fertiliser).
 - Fluids low in an input hatch (with a transposer).
 - Maintenance not fixed after toolbox and duct tape.
+- Duct tape used (it should never be needed: says which farm and what the toolbox lacked).
 - Toolbox missing a tool or a tool nearly worn out; toolbox battery not charging; supply chest below its minimum.
 - Robot not answering, stuck (no route), or low on energy with the Charger busy.
 - Items in the overflow chest (they need a drawer).
@@ -551,6 +552,11 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
 - **15.5 duct tape passed** (7 Dec 2026). The robot's tape click on the hatch front was accepted and used one roll
   (16 -> 15); the hatch shows the taped texture. The farm had no problems at the time, so a roll is used even when
   nothing needs fixing: the system only reaches for tape when the toolbox couldn't clear the signal.
+- **Decision (Will):** using duct tape always raises an alert. It should never be needed, so a tape use means
+  something went wrong (a missing, broken or flat tool, a flat toolbox battery, or a failed click); the alert says
+  which farm and what the toolbox lacked.
+- **15.9 passed** (7 Dec 2026, reported). Two HV energy hatches per farm, with the fertiliser upgrade and growth
+  accelerator, all HV: the farm keeps running. Two HV energy hatches per farm is the standard build.
 
 ### Robot clicks name the face (`li.cil.oc.server.component.Agent.use`)
 
