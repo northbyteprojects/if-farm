@@ -87,8 +87,10 @@ included), `peak_live` (after a full GC, every 30 s), `calls` / `objcalls` (comp
 Pipes objects), `indirect_calls`, `lua_time`.
 
 `rigs.big_rig(...)`: 10 farms in 5 wallshared pairs, 3 robots, ~400 stored items, 60 resources, the real `data/crops.lua`,
-a transposer on every input bus (29 components on the main computer). Robots pass through each other there
-(`world.robot_collide = False`): with collisions the three robots deadlock on the shared base/charger/supply spots.
+a transposer on every input bus (29 components on the main computer). By default robots pass through each other there
+(`robot_collide=False`, for the memory sweep); `robot_collide=True` makes a robot a block to the others, as in
+OpenComputers (a move into one fails as "solid"). `charge_cells` / `park_cells` (also on `base_rig`) add `charger2`..,
+`base2`.. to the config. The `robots_traffic*` scenarios run three colliding robots with one charge cell and with one each.
 
 ```
 python sim/hardware.py [--hours 3] [--jobs N] [--scan]     the table in sim/hardware_report.md (--scan adds finer sizes)

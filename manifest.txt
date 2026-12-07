@@ -1,5 +1,5 @@
-version b51d1a7
-config.example.lua 9367
+version ad807b7
+config.example.lua 10043
 data/crops.lua 107833
 eeprom/main.lua 4478
 eeprom/main.min.lua 3589
@@ -17,10 +17,10 @@ src/mod/config.lua 33042
 src/mod/crops.lua 2123
 src/mod/editor.lua 10631
 src/mod/farms.lua 15757
-src/mod/jobs.lua 37031
+src/mod/jobs.lua 47101
 src/mod/log.lua 2716
 src/mod/maint.lua 5677
-src/mod/nav.lua 6845
+src/mod/nav.lua 8225
 src/mod/perf.lua 13082
 src/mod/planner.lua 15376
 src/mod/robots.lua 11380
@@ -30,6 +30,6 @@ src/mod/stock_ae2.lua 13919
 src/mod/stock_lp.lua 8781
 src/mod/store.lua 1546
 src/mod/supplies.lua 3186
-src/mod/ui.lua 53957
+src/mod/ui.lua 54273
 src/mod/update.lua 4502
 src/robot/agent.lua 20509

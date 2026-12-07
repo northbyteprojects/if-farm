@@ -402,20 +402,33 @@ Coordinates are whole blocks: `floor` of the navigation upgrade's position. Dire
 
 ```lua
 nav.init(cfg)
-nav.route(from, to) -> steps | nil, err   -- inside a task; A* over 6-neighbour cells, avoiding known blocked cells;
+nav.route(from, to, avoid) -> steps | nil, err   -- inside a task; A* over 6-neighbour cells, avoiding known blocked
+                                          -- cells and the keys in `avoid` (other robots; optional, goal excepted);
                                           -- prefers already-flown cells; node limit 20000, yields every 500
-nav.markBlocked(cell), nav.markFree(cell)
+nav.markBlocked(cell), nav.markFree(cell), nav.key(cell)
 nav.spot(name) -> { x, y, z, face } | nil  -- from cfg.spots, farm clicks and maintGroups spots
+nav.cells(name) -> { "charger", "charger2", ... }   -- a pool: the spot and its numbered siblings
+nav.isSpotCell(cell) -> bool              -- a configured spot's cell (never learned as a wall)
 ```
 
 The map lives in `store.nav = { blocked = { ["x,y,z"] = true }, flown = { ["x,y,z"] = true } }`. Unknown cells count
 as free; a failed step marks the cell and the route is planned again (up to 5 times, then the job fails with an
 alert). Flight height is handled the same way: a refused upward move marks that cell.
 
+**Traffic (in `jobs`).** To OpenComputers a robot is a block: a move into one fails as "solid". Each robot's runner
+state has `claim` (the cell it is heading to or stands on), `flight` (the path being flown) and `waiting`. Routes
+avoid other robots' cells, flights and claims; a failed move next to another robot waits 1-2 s and plans again
+(at most 60 times per trip) and never marks a wall. A spot held by another robot is waited for (15 min, then the job
+fails with the alert `wait:<robot>`); a holder that is idle, waiting itself, or on an idle top-up/park job gets
+`yieldReq` and steps aside (to a free park cell, else a free neighbour that is no spot). `charger` and `base` are
+pools (`charger2`, `base2`, ...): robot k prefers cell k, else the nearest free one. Idle robots go to a free charge
+cell, else a free park cell (job kind `park`); one below half charge queues a charge job of priority 0.5, which
+moves an idle robot off the Charger. An idle robot's own trips (priority 0) never wait for a taken cell.
+
 ## Jobs (`jobs` module)
 
 ```lua
-jobs.request(spec) -> jobId      -- spec.kind: "click" | "maint" | "restart" | "charge" | "fetch"
+jobs.request(spec) -> jobId      -- spec.kind: "click" | "maint" | "restart" | "charge" | "fetch" | "park"
 jobs.list() -> jobs in queue order
 jobs.get(id)
 jobs.cancel(id)

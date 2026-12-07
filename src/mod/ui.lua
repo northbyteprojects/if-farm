@@ -1084,6 +1084,13 @@ local function setupLines(w)
   add("Spots ([Enter] saves the position of the picked robot)", c.accent)
   local names, seen = {}, {}
   for _, n in ipairs(REQUIRED_SPOTS) do names[#names + 1] = n; seen[n] = true end
+  -- with more robots: a charge cell and a park cell for each (optional; robots take turns without them)
+  for k = 2, #robotAddrs() do
+    for _, p in ipairs({ "charger", "base" }) do
+      local n = p .. k
+      names[#names + 1] = n; seen[n] = true
+    end
+  end
   if ccfg then
     for _, f in ipairs(list(ccfg.farms)) do
       local n = "click:" .. tostring(f.name)
@@ -1112,7 +1119,7 @@ local function setupLines(w)
       s = type(g) == "table" and g.spot or nil
       inherited = s ~= nil
     end
-    local optional = kind == "click" or kind == "maint"
+    local optional = kind == "click" or kind == "maint" or n:match("^charger%d+$") or n:match("^base%d+$")
     local t = s and string.format("%d,%d,%d %s", s.x or 0, s.y or 0, s.z or 0, s.face or "") or "not set"
     add("  " .. screen.pad(n, 16) .. screen.pad(t, 20) .. (inherited and "(config) " or "") .. "[Enter: save here]",
       (not s and not optional) and c.warn or nil, function() actSaveSpot(n) end)

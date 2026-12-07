@@ -195,7 +195,8 @@ as "up".
 **F4. Spots.** On page 6, pick the robot (Left/Right) and choose "Drive robot": arrow keys move it one block north,
 south, west, east; PgUp/PgDn up and down; Q/E turn it. Drive it to each spot, facing the thing it uses, and choose
 "save here" for that spot:
-- `charger` (facing the Charger), `base` (anywhere out of the way; the charger spot is fine),
+- `charger` (facing the Charger), `base` (a cell out of the way where an idle robot waits when the charger spot
+  is taken; not the charger spot itself),
 - `toolboxCharger`, `supply`, `refill` (facing each),
 - `click:F1`, `click:F2`, ... (facing each controller front),
 - `maint:M1`, ... (facing each maintenance hatch front).
@@ -236,6 +237,21 @@ uses about 8 (graphics, screen, keyboard, disk, EEPROM, internet, wireless, Reds
 - or move to a Server Rack with a Tier 3 server: 16 components from its CPU plus 16 from each of its 3 component
   buses (64 in total).
 
+### More robots
+
+Add robots one at a time: build it, register it on page 6 (F3), and it starts taking jobs. To OpenComputers a robot
+is a block, so robots cannot pass through each other; the controller handles that:
+- routes go around the other robots, and a move that bumps into one waits a moment and tries again (it is never
+  learned as a wall);
+- a robot waits while another one stands at the spot it needs (supply chest, toolbox charger, a controller), and a
+  robot that is idle or only waiting moves aside when another one needs its cell;
+- page 6 lists `charger2`, `base2`, ... for each extra robot. Save a charge cell on another side of the Charger (it
+  charges every robot touching it; keep the lever side free) and a park cell per robot. Without them the robots take
+  turns at the one charger spot: an idle robot moves off it for one that runs below half charge.
+
+The log shows each wait and step-aside ("waits for supply (robot ... there)", "steps aside for robot ..."). A robot
+that waits more than 15 minutes for a spot gives up the job with an alert naming the robot in the way.
+
 ### Performance log
 
 The main computer writes `/ifarm/perf.log` (rotated at 64 KB to `perf.old.log`): a header line, a `# hardware:` line a few
@@ -265,7 +281,7 @@ a starting point; the in-game perf log is what counts.
 
 | Part | 2 farms (your test world) | 10 farms, 3 robots |
 |---|---|---|
-| Main computer memory | 1 x Tier 3 (768 KB) passes with ~150 KB free; 2 x Tier 2 the same | 1 x Tier 3.5 or 2 x Tier 2.5 (1024 KB); 768 KB runs out |
+| Main computer memory | 1 x Tier 3 (768 KB) passes with ~140 KB free; 2 x Tier 2 the same | 1 x Tier 3.5 or 2 x Tier 2.5 (1024 KB); 768 KB runs out |
 | CPU | Tier 3 (about 12-13 components) | 29 components: a Tier 3 server with component buses, or share transposers |
 | Hard disk | Tier 1 | Tier 1 |
 | Graphics card + screen | Tier 2 or 3 | Tier 2 or 3 |

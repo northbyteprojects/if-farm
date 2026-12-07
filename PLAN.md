@@ -331,6 +331,12 @@ as there are free blocks.
   and the route is planned again. The map is saved, so robots learn the area over time.
 - Spots (each farm's click spot and maintenance spot, the base, the Charger, the chests) are set once on the screen:
   drive a robot there and press "save here".
+- Several robots: to OpenComputers a robot is a block, so a move into another robot fails as "solid", exactly like
+  a wall (`WorldAware.blockContent`; only living entities and minecarts give "entity"). The main computer knows where
+  every robot stands and is heading, so it routes around them, treats a failed move next to one as "wait and try
+  again" (never a wall), and lets one robot at a time use a spot; idle or waiting robots step aside when asked.
+  `charger2`, `base2`, ... give each robot its own charge and park cell; without them they take turns.
+  Simulated in `sim/scenarios/robots_traffic*.py` (3 robots, full-size base); the old code jammed there.
 
 ---
 

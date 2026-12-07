@@ -23,8 +23,11 @@ local CHARGE_PRIO = 5e8       -- a charge job for a low robot: before everything
 local LOW_ENERGY = 0.30
 local CRIT_ENERGY = 0.10      -- below this even maintenance waits for the Charger
 local CHARGE_DONE = 0.95
+local IDLE_LOW = 0.5          -- an idle robot below this queues for the Charger even when every charge cell is taken
 local CHARGE_TIMEOUT = 900
 local MAX_REPLAN = 5
+local MAX_BUMPS = 60          -- waits for other robots in the way during one trip (about 2 minutes)
+local WAIT_MAX = 900          -- seconds a robot waits for a spot another robot holds before the step fails
 local TOOLBOX_WAIT = 600      -- seconds a maintenance job waits for a toolbox to come back before using tape alone
 local SETTLE = 5              -- seconds after a click before the signal is read again
 local MODES = { input = 0, farm = 1, output = 2 }
@@ -120,6 +123,8 @@ local function buildSteps(job)
   elseif job.kind == "charge" then
     add({ "goto", spot = "charger" })
     add({ "charge" })
+  elseif job.kind == "park" then
+    add({ "goto", spot = "base" })
   elseif job.kind == "fetch" then
     add({ "goto", spot = "supply" })
     add({ "fetch", item = job.item })
@@ -188,7 +193,7 @@ end
 function jobs.request(spec)
   load()
   local kind = spec.kind
-  if kind ~= "click" and kind ~= "maint" and kind ~= "restart" and kind ~= "charge" and kind ~= "fetch" then
+  if kind ~= "click" and kind ~= "maint" and kind ~= "restart" and kind ~= "charge" and kind ~= "fetch" and kind ~= "park" then
     return nil, "unknown job kind " .. tostring(kind)
   end
   if (kind == "click" or kind == "restart") and not farmCfg(spec.farm) then return nil, "unknown farm " .. tostring(spec.farm) end
@@ -198,7 +203,10 @@ function jobs.request(spec)
     if active(j) and j.kind == kind then
       if kind == "maint" and j.group == spec.group then return j.id end
       if kind == "restart" and j.farm == spec.farm then return j.id end
-      if kind == "charge" and j.robot == spec.robot and j.robot then return j.id end
+      if (kind == "charge" or kind == "park") and j.robot == spec.robot and j.robot then
+        if j.status == "queued" and prio > j.priority then j.priority = prio save() end
+        return j.id
+      end
       if kind == "click" and j.farm == spec.farm and j.from == spec.from and j.to == spec.to then return j.id end
     end
   end
@@ -373,46 +381,240 @@ local function freeSlot(inv, used)
   for s = 1, size do if not taken[s] then return s, taken end end
 end
 
--- ---------- movement ----------
-local function gotoSpot(rs, spotName)
-  local spot = nav.spot(spotName)
-  if not spot then return false, "unknown spot " .. tostring(spotName) end
+-- ---------- movement and traffic ----------
+-- To OpenComputers a robot is a block: a move into another robot fails as "solid", like a wall. So every robot claims
+-- the cell it is heading to, routes go around the cells other robots stand on, fly through or claimed, and a move
+-- that fails next to another robot means "wait and plan again", never "mark a wall". A spot another robot holds is
+-- waited for; a robot that is idle, only waiting itself, or sitting on a charger by choice steps aside when asked.
+-- "charger" and "base" are pools: charger, charger2, charger3 ... and base, base2 ... (any free one will do).
+local POOLS = { charger = true, base = true }
+
+local function cellOf(rs)
+  if rs.pos then return nav.cell(rs.pos) end
+  local r = robots.get(rs.addr)
+  return r and type(r.pos) == "table" and r.pos.x and nav.cell(r.pos) or nil
+end
+
+local function others(rs)
+  local out = {}
+  for _, a in ipairs(registeredRobots()) do if a ~= rs.addr then out[#out + 1] = rstate(a) end end
+  return out
+end
+
+local function online(o) local r = robots.get(o.addr) return r and r.online end
+
+-- cells to route around: where the other robots stand, the paths they are flying, the cells they claimed
+local function avoidSet(rs)
+  local set = {}
+  for _, o in ipairs(others(rs)) do
+    local c = cellOf(o)
+    if c then set[nav.key(c)] = true end
+    local r = robots.get(o.addr)
+    if r and type(r.pos) == "table" and r.pos.x then set[nav.key(nav.cell(r.pos))] = true end
+    for _, s in ipairs(o.flight or {}) do set[nav.key(s)] = true end
+    if o.claim and online(o) then set[o.claim] = true end
+  end
+  return set
+end
+
+-- the other robot that has cell c: stands on it, or (while online) is on its way there
+local function holder(rs, c)
+  local k = nav.key(c)
+  for _, o in ipairs(others(rs)) do
+    local oc = cellOf(o)
+    if (oc and nav.key(oc) == k) or (o.claim == k and online(o)) then return o end
+  end
+end
+
+-- a move into c failed: is another robot there, or close enough that its reported position may lag?
+local function robotNear(rs, c)
+  for _, o in ipairs(others(rs)) do
+    local oc = cellOf(o)
+    if oc and nav.estimate(oc, c) <= 1 then return true end
+    local r = robots.get(o.addr)
+    if r and type(r.pos) == "table" and r.pos.x and nav.estimate(nav.cell(r.pos), c) <= 1 then return true end
+    if o.claim == nav.key(c) then return true end
+    for _, s in ipairs(o.flight or {}) do if nav.same(s, c) then return true end end
+  end
+  return false
+end
+
+local function idleJob(j) return j and (j.kind == "charge" or j.kind == "park") and j.priority < 1 end
+
+-- may robot o be asked to leave its cell for a job of priority prio?
+local function yieldable(o, prio)
+  if o.waiting then return true end                       -- standing still, waiting for a spot itself
+  if not o.cur then return true end                       -- idle
+  return idleJob(o.cur) and prio > o.cur.priority         -- on a charger or a park cell by choice
+end
+
+local function robotIndex(addr)
+  for i, a in ipairs(registeredRobots()) do if a == addr then return i end end
+  return 1
+end
+
+-- the spot name to go to for spotName: itself, or for a pool the cell this robot stands on, else its own numbered
+-- cell when free, else the free one nearest. Second value true: every cell of the pool is taken.
+local function pickCell(rs, spotName)
+  if not POOLS[spotName] then return spotName, false end
+  local cells = nav.cells(spotName)
+  if #cells == 0 then return nil end
+  local here = cellOf(rs)
+  for _, n in ipairs(cells) do if here and nav.same(here, nav.spot(n)) then return n, false end end
+  local own = cells[robotIndex(rs.addr)]
+  if own and not holder(rs, nav.spot(own)) then return own, false end
+  local best, bd
+  for _, n in ipairs(cells) do
+    local s = nav.spot(n)
+    if not holder(rs, s) then
+      local d = here and nav.estimate(here, s) or 0
+      if not bd or d < bd then best, bd = n, d end
+    end
+  end
+  if best then return best, false end
+  return cells[1], true
+end
+
+-- is the robot on a cell of this pool (or on this spot)?
+local function onSpot(rs, spotName)
+  local here = rs.pos and nav.cell(rs.pos)
+  if not here then return false end
+  for _, n in ipairs(POOLS[spotName] and nav.cells(spotName) or { spotName }) do
+    local s = nav.spot(n)
+    if s and nav.same(here, s) then return true end
+  end
+  return false
+end
+
+local function freeIn(rs, pool)
+  local _, taken = pickCell(rs, pool)
+  return nav.spot(pool) ~= nil and not taken
+end
+
+local gotoSpot
+
+-- a queued job of this robot that outranks prio (an idle robot's wait for a cell gives way to real work)
+local function higherQueued(rs, prio)
+  for _, j in ipairs(S.list) do
+    if j.robot == rs.addr and j.status == "queued" and j ~= rs.cur and (not j.notBefore or j.notBefore <= now())
+       and j.priority > prio then return true end
+  end
+  return false
+end
+
+-- leave this cell for another robot: a free park cell when park, else a free neighbour that is no spot
+local function stepAside(rs, park)
+  log.info("jobs: robot %s steps aside for robot %s", short(rs.addr), short(rs.yieldReq and rs.yieldReq.by or "?"))
+  rs.yieldReq = nil
+  if park and freeIn(rs, "base") and not onSpot(rs, "base") then
+    local ok = gotoSpot(rs, "base", { nowait = true })
+    if ok == true then return true end
+  end
+  local here = robotCell(rs)
+  if not here then return false end
+  local avoid = avoidSet(rs)
+  for _, d in ipairs({ { 0, 1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, -1, 0 } }) do
+    local c = { x = here.x + d[1], y = here.y + d[2], z = here.z + d[3] }
+    if not avoid[nav.key(c)] and not nav.isBlocked(c) and not nav.isSpotCell(c) then
+      rs.claim = nav.key(c)
+      local ok, res = call(rs, "path", { steps = { c } }, 15)
+      if ok then rs.pos = res.pos or c rs.at = nil return true end
+      if res and res.pos then rs.pos = res.pos end
+    end
+  end
+  rs.claim = here and nav.key(here) or nil
+  return false
+end
+
+-- fly to a named spot (or a cell of a pool) and face its direction.
+-- opt.nowait: give up with false, "taken" instead of waiting when another robot has the spot.
+-- Returns true | false, err | "suspend" (only for an idle robot's own trip, when real work came in while it waited).
+gotoSpot = function(rs, spotName, opt)
+  opt = opt or {}
+  local prio = rs.cur and rs.cur.priority or 0
+  local t0 = now()
+  local name, spot
+  while true do
+    name = pickCell(rs, spotName)
+    spot = name and nav.spot(name)
+    if not spot then rs.waiting = nil return false, "unknown spot " .. tostring(spotName) end
+    local h = holder(rs, spot)
+    if not h then break end
+    if opt.nowait then rs.waiting = nil return false, "taken" end
+    if not h.yieldReq and yieldable(h, prio) then h.yieldReq = { by = rs.addr, prio = prio } end
+    if not rs.waiting then log.info("jobs: robot %s waits for %s (robot %s there)", short(rs.addr), spotName, short(h.addr)) end
+    rs.waiting = spotName
+    if rs.yieldReq then stepAside(rs, false) end
+    if rs.cur and rs.cur.cancel then rs.waiting = nil return false, "cancelled" end
+    if idleJob(rs.cur) and higherQueued(rs, prio) then rs.waiting = nil return "suspend" end
+    if now() - t0 > WAIT_MAX then
+      rs.waiting = nil
+      log.alert("wait:" .. rs.addr, "warn", string.format("Robot %s waited %d minutes for %s: robot %s is there",
+        short(rs.addr), WAIT_MAX // 60, spotName, short(h.addr)))
+      return false, "waited too long for " .. spotName
+    end
+    rt.sleep(1)
+  end
+  rs.waiting = nil
+  log.clear("wait:" .. rs.addr)
   local target = { x = spot.x, y = spot.y, z = spot.z }
-  local replans = 0
+  rs.claim = nav.key(target)
+  local replans, bumps = 0, 0
+  local function fail(msg) rs.claim = nil return false, msg end
   while true do
     local pos = robotCell(rs)
-    if not pos then return false, "robot position unknown" end
+    if not pos then return fail("robot position unknown") end
+    nav.markFree(pos)                     -- the robot stands there, so it is no wall
     if nav.same(pos, target) then break end
-    local steps, err = nav.route(pos, target)
-    if not steps then return false, err end
-    local ok, res, err2 = call(rs, "path", { steps = steps }, 20 + #steps * 2)
-    if ok then
-      rs.pos = res.pos or target
-      nav.markFlown(steps)
-    elseif err2 == "blocked" and res and res.blocked then
-      local why = tostring(res.why or "")
-      if res.pos then rs.pos = res.pos end
-      replans = replans + 1
-      if replans > MAX_REPLAN then
-        log.alert("nav:" .. spotName, "warn", "Robot " .. short(rs.addr) .. " found no way to " .. spotName)
-        return false, "no route to " .. spotName
-      end
-      if why:find("solid", 1, true) or why:find("impossible", 1, true) then
-        nav.markBlocked(res.blocked)
+    local avoid = avoidSet(rs)
+    local steps, err = nav.route(pos, target, avoid)
+    if not steps and next(avoid) and nav.route(pos, target) then
+      steps, err = nil, "robots in the way"     -- only other robots close the way: wait for them to move
+    end
+    if steps then
+      rs.flight = steps
+      local ok, res, err2 = call(rs, "path", { steps = steps }, 20 + #steps * 2)
+      rs.flight = nil
+      if ok then
+        rs.pos = res.pos or target
+        nav.markFlown(steps)
+      elseif err2 == "blocked" and res and res.blocked then
+        local why = tostring(res.why or "")
+        if res.pos then rs.pos = res.pos end
+        local wall = (why:find("solid", 1, true) or why:find("impossible", 1, true)) and not robotNear(rs, res.blocked)
+        if wall and not nav.isSpotCell(res.blocked) then
+          replans = replans + 1
+          nav.markBlocked(res.blocked)
+        elseif wall then
+          replans = replans + 1                 -- a spot's own cell is never a wall: something stands there
+          rt.sleep(2)
+        else
+          bumps = bumps + 1                     -- another robot or a player: wait a moment, plan around it
+          rt.sleep(1 + math.random())
+        end
+      elseif err2 == "aborted" then
+        return fail("aborted")
+      elseif err2 == "rebooted" then
+        rs.pos = nil
+        rt.sleep(5)
       else
-        rt.sleep(2)     -- something in the way that moves (another robot): same route again
+        rs.pos = nil
+        return fail("move: " .. tostring(err2))
       end
-    elseif err2 == "aborted" then
-      return false, "aborted"
-    elseif err2 == "rebooted" then
-      rs.pos = nil
-      rt.sleep(5)
+    elseif err == "robots in the way" then
+      bumps = bumps + 1
+      rt.sleep(2)
     else
-      rs.pos = nil
-      return false, "move: " .. tostring(err2)
+      return fail(err)
+    end
+    if replans > MAX_REPLAN or bumps > MAX_BUMPS then
+      log.alert("nav:" .. spotName, "warn", "Robot " .. short(rs.addr) .. " found no way to " .. spotName ..
+        (bumps > MAX_BUMPS and " (other robots in the way)" or ""))
+      return fail("no route to " .. spotName)
     end
   end
   log.clear("nav:" .. spotName)
+  rs.yieldReq = nil
   if spot.face then
     local ok, _, err = call(rs, "face", { dir = spot.face }, 10)
     if not ok then return false, "face: " .. tostring(err) end
@@ -421,10 +623,13 @@ local function gotoSpot(rs, spotName)
   return true
 end
 
-local function ensureAt(rs, spotName)
-  local spot = nav.spot(spotName)
-  if rs.at == spotName and spot and rs.pos and nav.same(rs.pos, spot) then return true end
-  return gotoSpot(rs, spotName)
+local function ensureAt(rs, spotName, opt)
+  if rs.at == spotName and onSpot(rs, spotName) then
+    local name = pickCell(rs, spotName)
+    local s = name and nav.spot(name)
+    if s and rs.pos and nav.same(nav.cell(rs.pos), s) then return true end
+  end
+  return gotoSpot(rs, spotName, opt)
 end
 
 -- ---------- tools ----------
@@ -705,7 +910,9 @@ local function bestQueuedPriority(rs, below)
 end
 
 local function doCharge(rs, job)
-  local okAt, eAt = ensureAt(rs, "charger")
+  local okAt, eAt = ensureAt(rs, "charger", { nowait = idleJob(job) and job.priority <= 0 })
+  if eAt == "taken" then return true end          -- an idle robot's top-up: no free charge cell, nothing to do
+  if okAt == "suspend" then return "suspend" end
   if not okAt then return false, eAt end
   local t0 = now()
   while true do
@@ -720,14 +927,19 @@ local function doCharge(rs, job)
     local hp = bestQueuedPriority(rs)
     if hp and hp >= MAINT_PRIO and frac >= CRIT_ENERGY and job.priority < MAINT_PRIO then return "suspend" end
     if job.priority < 1 and hp and hp > job.priority then return "suspend" end
-    rt.sleep(5)
+    -- a robot that needs the Charger more asked for this cell
+    if rs.yieldReq and idleJob(job) then stepAside(rs, true) return true end
+    rt.sleep(rs.yieldReq and 1 or 5)
   end
 end
 
 local function execStep(rs, job, step, i)
   local op = step[1]
   if op == "goto" then
-    return gotoSpot(rs, step.spot)
+    -- an idle robot's own trip (top-up, park) does not wait for a taken cell: it just does not happen
+    local ok, err = gotoSpot(rs, step.spot, { nowait = idleJob(job) and job.priority <= 0 })
+    if err == "taken" then return true, nil, #job.steps + 1 end
+    return ok, err
   elseif op == "tools" then
     return ensureTools(rs, step.need)
   elseif op == "click" then
@@ -781,6 +993,7 @@ local function judgeInflight(rs, job)
 end
 
 local function runJob(rs, job)
+  rs.yieldReq = nil
   job.status, job.robot = "running", rs.addr
   job.started = job.started or now()
   rs.cur = job
@@ -902,10 +1115,6 @@ local function pickJob(rs)
   return best
 end
 
-local function atCharger(rs)
-  local spot = nav.spot("charger")
-  return spot and rs.pos and nav.same(rs.pos, spot)
-end
 
 local function runnerLoop(rs)
   local idleSince
@@ -943,11 +1152,20 @@ local function runnerLoop(rs)
         end
       else
         idleSince = idleSince or now()
-        -- idle robots wait on the Charger
-        if now() - idleSince > 10 and nav.spot("charger") and not atCharger(rs) and rs.pos ~= false then
+        -- another robot needs this cell
+        if rs.yieldReq then stepAside(rs, true) end
+        -- idle robots wait on a free charge cell, else on a free park cell; one that runs low waits its turn at the
+        -- Charger and moves an idle robot off it (priority 0.5 beats an idle top-up's 0)
+        if now() - idleSince > 10 and nav.spot("charger") then
           local pos = robotCell(rs)
-          if pos and not atCharger(rs) then
-            jobs.request({ kind = "charge", robot = rs.addr, priority = 0 })
+          if pos and not onSpot(rs, "charger") then
+            if energyFrac(rs) < IDLE_LOW then
+              jobs.request({ kind = "charge", robot = rs.addr, priority = 0.5 })
+            elseif freeIn(rs, "charger") then
+              jobs.request({ kind = "charge", robot = rs.addr, priority = 0 })
+            elseif nav.spot("base") and not onSpot(rs, "base") and freeIn(rs, "base") then
+              jobs.request({ kind = "park", robot = rs.addr, priority = 0 })
+            end
           end
           idleSince = now()
         end

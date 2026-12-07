@@ -20,6 +20,7 @@ local DIRS = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, 1, 0 }
 local function key(x, y, z) return string.format("%d,%d,%d", floor(x), floor(y), floor(z)) end
 
 local function cellKey(c) return key(c.x, c.y, c.z) end
+nav.key = cellKey
 
 local function ensure()
   if map then return end
@@ -63,7 +64,9 @@ end
 
 function nav.markFree(c)
   ensure()
-  map.blocked[cellKey(c)] = nil
+  local k = cellKey(c)
+  if not map.blocked[k] then return end
+  map.blocked[k] = nil
   store.set("nav", map)
 end
 
@@ -106,6 +109,31 @@ function nav.spot(name)
   return out
 end
 
+-- A pool: the spot "<name>" and any "<name>2", "<name>3", ... (charge cells "charger", "charger2"; park cells "base",
+-- "base2"). Returns the spot names in order, the plain name first.
+function nav.cells(name)
+  local out, nums = {}, {}
+  for k, v in pairs(config().spots or {}) do
+    if type(k) == "string" and type(v) == "table" and v.x then
+      local n = k:match("^" .. name .. "(%d*)$")
+      if n then nums[#nums + 1] = { k, tonumber(n) or 1 } end
+    end
+  end
+  table.sort(nums, function(a, b) return a[2] < b[2] end)
+  for _, e in ipairs(nums) do out[#out + 1] = e[1] end
+  return out
+end
+
+-- is c the cell of any configured spot (a place a robot stands, so never a wall)?
+function nav.isSpotCell(c)
+  local cf = config()
+  local function at(s) return type(s) == "table" and s.x and floor(s.x) == c.x and floor(s.y) == c.y and floor(s.z) == c.z end
+  for _, s in pairs(cf.spots or {}) do if at(s) then return true end end
+  for _, f in ipairs(cf.farms or {}) do if at(f.click) then return true end end
+  for _, g in pairs(cf.maintGroups or {}) do if type(g) == "table" and at(g.spot) then return true end end
+  return false
+end
+
 -- binary min-heap on node.f
 local function push(h, n)
   local i = #h + 1
@@ -138,7 +166,8 @@ local function pop(h)
 end
 
 -- inside a task. Returns the cells to enter, in order, start excluded (empty list when from == to).
-local function routeImpl(from, to)
+-- avoid: optional set of cell keys to treat as blocked for this search only (other robots), the goal excepted.
+local function routeImpl(from, to, avoid)
   ensure()
   from, to = nav.cell(from), nav.cell(to)
   if nav.same(from, to) then return {} end
@@ -172,7 +201,7 @@ local function routeImpl(from, to)
         local x, y, z = n.x + d[1], n.y + d[2], n.z + d[3]
         if x >= lox and x <= hix and y >= loy and y <= hiy and z >= loz and z <= hiz then
           local k = key(x, y, z)
-          if not closed[k] and (k == goalKey or not blocked[k]) then
+          if not closed[k] and (k == goalKey or not (blocked[k] or (avoid and avoid[k]))) then
             local g = n.g + (flown[k] and FLOWN_COST or 1)
             if not best[k] or g < best[k] then
               best[k] = g
@@ -188,10 +217,10 @@ local function routeImpl(from, to)
 end
 
 -- timed by the perf module when it is there (the real time includes the turns other tasks get at each rt.yield)
-function nav.route(from, to)
+function nav.route(from, to, avoid)
   local ok, perf = pcall(require, "perf")
-  if ok and type(perf) == "table" and perf.time then return perf.time("nav.route", routeImpl, from, to) end
-  return routeImpl(from, to)
+  if ok and type(perf) == "table" and perf.time then return perf.time("nav.route", routeImpl, from, to, avoid) end
+  return routeImpl(from, to, avoid)
 end
 
 return nav

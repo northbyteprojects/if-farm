@@ -32,7 +32,8 @@ def seed_pair(rig, crop_id, name, drop_key, drop_label, rate=0.2, soil=None, min
 
 
 def base_rig(farms=1, robots=1, tier=2, resources=None, crops=None, seeds=60, rig=None, start_main=True,
-             robot_energy=20000.0, with_toolbox=True, extra_config="", plain_sides=False, spots_in_cfg=False):
+             robot_energy=20000.0, with_toolbox=True, extra_config="", plain_sides=False, spots_in_cfg=False,
+             charge_cells=1, park_cells=1):
     """Build the world and machines. `resources` is the Lua text inside `resources = { ... }`;
     `crops` = list of (crop id, crop name, drop key, drop label) added to the world with `seeds` seeds each.
     plain_sides: the signals come on plain sides of the computer (group side "back", farms "left", "right", ...)
@@ -113,6 +114,7 @@ def base_rig(farms=1, robots=1, tier=2, resources=None, crops=None, seeds=60, ri
     supply = %s,
     refill = %s,
 %s
+%s
   },
   supplies = { mode = "manual", min = { screwdriver = 2, softMallet = 1, ductTape = 4 } },
   farms = {
@@ -127,6 +129,7 @@ def base_rig(farms=1, robots=1, tier=2, resources=None, crops=None, seeds=60, ri
 %s}
 """ % (lua_pos((0, 64, 1), "north"), lua_pos((2, 64, 1), "north").replace(" }", ", slots = 4 }"),
        lua_pos((3, 64, 1), "north"), lua_pos((4, 64, 1), "north"),
+       pool_spots(charge_cells, park_cells),
        "\n".join(spot_cfg),
        "\n".join(farm_cfg), ", ".join('"F%d"' % (i + 1) for i in range(farms)),
        hatch_spot, hatch_cfg, ", ".join('"%s"' % a for a in robot_addrs), res, extra_config)
@@ -134,6 +137,20 @@ def base_rig(farms=1, robots=1, tier=2, resources=None, crops=None, seeds=60, ri
     if start_main: r.main.start()
     for m in r.robots: m.start()
     return r
+
+
+def pool_spots(charge_cells, park_cells):
+    """Config lines for the extra cells of the "charger" and "base" pools. The Charger block is at (0,64,0): its
+    first cell is south of it (0,64,1); more cells east (1,64,0) and west (-1,64,0). Park cells: base is (0,64,3),
+    base2.. are (1,64,3), (2,64,3), ... (where the robots start)."""
+    extra = [((1, 64, 0), "west"), ((-1, 64, 0), "east")]
+    lines = []
+    for k in range(2, charge_cells + 1):
+        pos, face = extra[k - 2]
+        lines.append('    charger%d = %s,' % (k, lua_pos(pos, face)))
+    for k in range(2, park_cells + 1):
+        lines.append('    base%d = { x = %d, y = 64, z = 3 },' % (k, k - 1))
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- the full-size base
@@ -162,7 +179,7 @@ def _item_from_key(key, label, stack=64):
 
 def big_rig(farms=10, robots=3, tier=3, main_ram=None, robot_ram=None, screen=(160, 50), n_seeds=156, n_drops=206,
             n_soil=42, n_resources=60, seeds=400, profile=False, start_main=True, seed=7, problem_mean_s=2400,
-            hdd_bytes=4 * 1024 * 1024, rig=None, robot_collide=False):
+            hdd_bytes=4 * 1024 * 1024, rig=None, robot_collide=False, charge_cells=1, park_cells=1):
     """The biggest base the controller is meant for: `farms` farms in wallshared pairs (a maintenance hatch per
     pair), `robots` robots, ~400 distinct items in storage (seed types with NBT, drops, sub-soil blocks), a
     resources list of `n_resources` products with min / stop / priority, the real data/crops.lua, a transposer on
@@ -299,6 +316,7 @@ def big_rig(farms=10, robots=3, tier=3, main_ram=None, robot_ram=None, screen=(1
     toolboxCharger = %s,
     supply = %s,
     refill = %s,
+%s
   },
   supplies = { mode = "manual", min = { screwdriver = 2, softMallet = 1, ductTape = 4 } },
   farms = {
@@ -314,7 +332,8 @@ def big_rig(farms=10, robots=3, tier=3, main_ram=None, robot_ram=None, screen=(1
   ui = { refreshSeconds = 1 },
 }
 """ % (lua_pos((0, 64, 1), "north"), lua_pos((2, 64, 1), "north").replace(" }", ", slots = 4 }"),
-       lua_pos((3, 64, 1), "north"), lua_pos((4, 64, 1), "north"), "\n".join(farm_cfg), "\n".join(group_cfg),
+       lua_pos((3, 64, 1), "north"), lua_pos((4, 64, 1), "north"), pool_spots(charge_cells, park_cells),
+       "\n".join(farm_cfg), "\n".join(group_cfg),
        ", ".join('"%s"' % a for a in addrs), "\n".join(res_lines))
     r.main.hdd.put("/ifarm/config.lua", r.cfg)
     if problem_mean_s:

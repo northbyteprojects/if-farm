@@ -257,7 +257,7 @@ class RobotComp(Component):
     def m_detect(self, *a):
         w = self.body.world
         pos = W.add(self.body.pos, W.rel_to_abs(self.body.facing, _side(a)))
-        if w.robot_at(pos) is not None: return (True, b"entity")
+        if w.robot_at(pos) is not None: return (True, b"solid")      # a robot is a block, not an entity
         if w.solid(pos): return (True, b"solid")
         return (False, b"air")
 
