@@ -268,7 +268,8 @@ replaces `component.invoke` with a wrapper that counts calls per component type 
 at call time for this reason). Every 10 s it samples memory, energy and the component list; every minute it appends a
 line to `/ifarm/perf.log` (columns in INSTALL.md, "Performance log"). OpenComputers' sandbox has no `collectgarbage`
 (the simulator leaves it out too), so `used_low_kb` is the least memory in use among that minute's samples. Alerts
-`perf:memory` (free below 15% of total, cleared at 20%) and `perf:lag` (timers over 2 s late in three samples in a row).
+`perf:memory` (once a minute: `used_low` above 85% of total, cleared below 80%; free memory between collections is
+not used, it includes garbage) and `perf:lag` (timers over 2 s late in three samples in a row).
 Robots add `free`, `total` and `minFree` (bytes) to their status message; `robots.get` returns them as `free`, `total`,
 `minFree`. Everything in perf is pcall-guarded: a perf failure never reaches the caller.
 

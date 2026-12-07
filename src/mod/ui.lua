@@ -64,6 +64,14 @@ local function readConfigText()
   return nil
 end
 
+-- the config text for drawing: read once, again after a save (config_reloaded); with the raw field texts looked up in
+-- it ("5%" for a min or stop). Edits still read the file itself.
+local cfgText, rawFields
+local function cachedConfigText()
+  if not cfgText then cfgText, rawFields = readConfigText() or false, {} end
+  return cfgText or nil
+end
+
 local function itemName(key)
   local ok, it = call("crops", "item", key)
   if ok and type(it) == "table" and it.name then return it.name end
@@ -236,6 +244,7 @@ end
 local function saveConfigText(text)
   local ok, r, errs = call("config", "save", text)
   if ok and r == true then
+    cfgText = nil
     if rt and rt.emit then rt.emit("config_reloaded") end
     return true
   end
@@ -336,8 +345,8 @@ local function drawHeader(w)
   end
   screen.fill(1, 1, w, 1, " ", c.fg, c.bg)
   local n = alertCount()
-  local free = 0
-  if computer and computer.freeMemory then free = computer.freeMemory() end
+  local okp, live = call("perf", "liveFree")
+  local free = (okp and type(live) == "number") and live or (computer and computer.freeMemory and computer.freeMemory()) or 0
   screen.text(1, 1, " if-farm " .. version() .. "  " .. clockText(), c.fg, c.bg)
   local atext = n == nil and "alerts n/a" or (n .. (n == 1 and " alert" or " alerts"))
   local mem = "mem " .. fmtCount(free)
@@ -530,7 +539,7 @@ local function drawResources(y0, y1, w)
   local rows = resourceRows()
   if not rows then screen.text(2, y0, "config: n/a", c.warn); return end
   if #rows == 0 then screen.text(2, y0, "no resources in the config", c.dim); return end
-  local text = readConfigText()
+  local text = cachedConfigText()
   local tr = {}
   local bottom = 4
   local visible = (y1 - y0) - bottom
@@ -538,7 +547,10 @@ local function drawResources(y0, y1, w)
   S.sel.rescol = math.max(1, math.min(S.sel.rescol or 1, 3))
   for i, r in ipairs(rows) do
     local function raw(field, resolved)
-      local rv = text and getResourceField(text, r.name, field)
+      local ck = r.name .. "\0" .. field
+      local rv = rawFields[ck]
+      if rv == nil then rv = text and getResourceField(text, r.name, field) or false rawFields[ck] = rv end
+      rv = rv or nil
       if rv and rv:find("%", 1, true) then return (rv:gsub("[\"']", "")) .. "=" .. fmtCount(resolved) end
       return fmtCount(resolved)
     end
@@ -1357,7 +1369,7 @@ function ui.start(opts)
   rt.on("key_up", onKeyUp)
   rt.on("touch", onTouch)
   rt.on("screen_resized", function() screen.refresh(); screen.clear(); draw() end)
-  rt.on("config_reloaded", function() S.version = nil; draw() end)
+  rt.on("config_reloaded", function() S.version = nil; cfgText = nil; draw() end)
   local refresh = 1
   local c = cfg()
   if c and c.ui and tonumber(c.ui.refreshSeconds) then refresh = tonumber(c.ui.refreshSeconds) end

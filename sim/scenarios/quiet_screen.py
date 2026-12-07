@@ -8,23 +8,26 @@ NAME = "idle: quiet disk, frames through video memory, no-VRAM fallback"
 
 
 def boot(vram):
-    r = rigs.base_rig(farms=1, robots=0, tier=2, resources="", start_main=False)
+    r = rigs.base_rig(farms=1, robots=0, tier=2, start_main=False,
+                      resources='["Carrot"] = { min = "5%", stop = "50%", priority = 50 },')
     m = r.main
     m.gpu.vram = vram
     if not vram:
         for n in ("m_allocateBuffer", "m_freeBuffer", "m_setActiveBuffer", "m_getActiveBuffer", "m_bitblt",
                   "m_totalMemory", "m_freeMemory", "m_buffers"):
             setattr(m.gpu, n, None)
-    writes = []
+    writes, reads = [], []
     orig = m.hdd.m_open
 
     def counting(*a):
         p = a[0].decode() if isinstance(a[0], bytes) else str(a[0])
         mode = (a[1].decode() if isinstance(a[1], bytes) else str(a[1])) if len(a) > 1 and a[1] is not None else "r"
         if "state.lua" in p and mode[:1] in ("w", "a"): writes.append(r.rig.sim.clock)
+        if p.endswith("/config.lua") and mode[:1] == "r": reads.append(r.rig.sim.clock)
         return orig(*a)
     m.hdd.m_open = counting
     m.start()
+    r.reads = reads
     return r, writes
 
 
@@ -40,14 +43,25 @@ def run():
     assert n <= 3, "state.lua written %d times in 10 idle minutes" % n
     assert m.gpu.bitblts - blts >= 300, "only %d bitblts in 10 minutes (frames not going through video memory?)" % (m.gpu.bitblts - blts)
     assert m.gpu.active == 0, "a video memory page was left active"
-    assert "Overview" in rig.screen_text(m) and "if-farm" in rig.screen_text(m)
+    assert "Overview" in rig.screen_text(m), rig.screen_text(m)     # (the top line may be a click prompt: no robots)
     log = m.hdd.get_text("/ifarm/log.txt") or ""
     assert "collectgarbage" not in log and "perf:" not in log, [l for l in log.splitlines() if "perf" in l]
     perf = m.hdd.get_text("/ifarm/perf.log") or ""
     data = [l for l in perf.splitlines() if l and l[0].isdigit()]
     assert len(data) >= 8, "perf.log has %d data lines:\n%s" % (len(data), perf)
     assert "used_low_kb" in perf.splitlines()[0]
-    rig.warn("state.lua writes in 10 idle minutes: %d; bitblts %d" % (n, m.gpu.bitblts - blts))
+    # the Resources page (it shows "5%=409", which needs the config text) reads config.lua once, not every frame
+    rig.press(m, ord("2"), 3)
+    rig.run(3)
+    nr = len(r.reads)
+    for _ in range(10):
+        rig.press(m, 0, 208)                      # down arrow: each key redraws
+        rig.run(0.5)
+    rig.run(60)
+    assert "Resource" in rig.screen_text(m), rig.screen_text(m)
+    assert len(r.reads) - nr <= 1, "config.lua read %d times in a minute on the Resources page" % (len(r.reads) - nr)
+    rig.warn("state.lua writes in 10 idle minutes: %d; bitblts %d; config.lua reads on page 2: %d" % (
+        n, m.gpu.bitblts - blts, len(r.reads) - nr))
 
     r2, _ = boot(False)
     rig2, m2 = r2.rig, r2.main

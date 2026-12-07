@@ -300,13 +300,18 @@ swaps, a maintenance fix), checking page 6 and `perf.log` between steps:
 2. Main computer 1 x Tier 3.5.
 3. Main computer 1 x Tier 3.
 4. Main computer 2 x Tier 2.
-Stop at the first step where `min_free_kb` drops below about 15% of `total_kb` or the `perf:memory` alert appears,
+Stop at the first step where `used_low_kb` rises above about 85% of `total_kb` or the `perf:memory` alert appears,
 and go back one step. Then send me the `perf.log` files (they say which memory was in), so I can correct the
 simulator's numbers.
 
 To find out what the system needs, try cheaper parts (a lower RAM or CPU tier, fewer components), let it run for
 a while, and send me `perf.log` (and say which parts were in the computer). Page 6 shows the same numbers live, and
-raises the alerts `perf:memory` (free memory below 15%) and `perf:lag` (timers running more than 2 s late).
+raises the alerts `perf:memory` (memory the program holds above 85%) and `perf:lag` (timers running more than 2 s late).
+
+Free memory itself swings a lot: Lua leaves garbage lying around until its collector runs, so `min_free_kb` can
+dip to almost nothing and jump back. That is normal and no risk (Lua collects before an allocation would fail).
+The figure that matters is `used_low_kb`, and the "mem" figure at the top of the screen is free memory without the
+garbage, so it stays steady.
 
 ### Updating
 

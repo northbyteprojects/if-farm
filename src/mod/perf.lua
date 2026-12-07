@@ -149,15 +149,6 @@ local function sample()
   pcall(countComponents)
   local me = computer.maxEnergy()
   energy = me > 0 and computer.energy() / me or 0
-  local frac = total > 0 and free / total or 1
-  if frac < LOW_MEM then
-    memAlerted = true
-    log.alert("perf:memory", "warn", string.format("free memory below %.0f%% (lowest %d KB of %d KB); a larger RAM tier may be needed",
-      LOW_MEM * 100, mem.min // 1024, total // 1024))
-  elseif memAlerted and frac >= OK_MEM then
-    memAlerted = false
-    log.clear("perf:memory")
-  end
   local late = rt.late
   if late then
     if late.smax > LAG then
@@ -252,6 +243,20 @@ local function line()
   mem.used = computer.totalMemory() - freeNow
   local low = math.min(mem.usedLow or mem.used, mem.used)
   mem.usedLow, mem.usedLowShown = nil, low
+  -- the memory alert goes by what the program holds, not by free memory that includes garbage: Lua collects garbage
+  -- before an allocation would fail, so a low free figure between collections is no risk
+  local total = mem.total > 0 and mem.total or computer.totalMemory()
+  local frac = total > 0 and (total - low) / total or 1
+  if frac < LOW_MEM then
+    if not memAlerted then
+      log.alert("perf:memory", "warn", string.format("memory in use is %d KB of %d KB (less than %.0f%% free); a larger RAM tier may be needed",
+        low // 1024, total // 1024, LOW_MEM * 100))
+    end
+    memAlerted = true
+  elseif memAlerted and frac >= OK_MEM then
+    memAlerted = false
+    log.clear("perf:memory")
+  end
   local worst, worstMs = "-", 0
   for name, e in pairs(rt.stats or {}) do
     if e.wmax > worstMs then worst, worstMs = name, e.wmax end
@@ -339,6 +344,15 @@ function perf.start()
 end
 
 -- what the Setup page shows
+-- free memory without the garbage: total minus the least in use over this minute and the last (nil before the first
+-- sample). The status line shows this, so it does not swing every time Lua collects.
+function perf.liveFree()
+  local low = mem.usedLow
+  if mem.usedLowShown > 0 then low = math.min(low or math.huge, mem.usedLowShown) end
+  if not low or mem.total <= 0 then return nil end
+  return mem.total - low
+end
+
 function perf.summary()
   local worst, worstMs = "-", 0
   for name, e in pairs(rt.stats or {}) do
