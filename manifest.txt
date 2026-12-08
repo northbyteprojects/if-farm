@@ -1,4 +1,4 @@
-version 1bd09ca
+version ddb03ab
 config.example.lua 10819
 data/crops.lua 107833
 eeprom/main.lua 4478
@@ -22,7 +22,7 @@ src/mod/log.lua 2716
 src/mod/maint.lua 6145
 src/mod/nav.lua 9348
 src/mod/perf.lua 14216
-src/mod/planner.lua 16037
+src/mod/planner.lua 16507
 src/mod/reset.lua 3108
 src/mod/robots.lua 11380
 src/mod/seeds.lua 9146

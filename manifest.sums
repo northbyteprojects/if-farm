@@ -21,7 +21,7 @@ src/mod/log.lua 3247522262
 src/mod/maint.lua 324707376
 src/mod/nav.lua 2097309111
 src/mod/perf.lua 3483592235
-src/mod/planner.lua 1148214955
+src/mod/planner.lua 2368011932
 src/mod/reset.lua 3575450622
 src/mod/robots.lua 1129326666
 src/mod/seeds.lua 2178955049

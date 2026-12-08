@@ -12,6 +12,7 @@ local M = {}
 
 local RUNNING = { LOADING = true, STARTING = true, FARMING = true }
 local NEG = -math.huge
+local IDLE_FULL = 0.9        -- idle filling stops a crop once any wanted product holds this share of its drawer slot
 
 local why = {}      -- cropId -> one-line reason from the last pass
 local prio = {}     -- cropId -> priority from the last pass (for farms: click job priority)
@@ -346,15 +347,18 @@ function M.run()
   end
 
   -- 4. idle filling: free farms grow the highest-priority crops whose drops aren't full
+  -- A crop is full for idle filling as soon as ANY wanted product reaches IDLE_FULL of its drawer slot: waiting for
+  -- every product to fill would overfill the fast ones (a full slot backs items up into the farm's output bus, which
+  -- then stops the farm), and the headroom takes what the farm makes before it is switched over.
   local function cropFull(id)
     local counted = false
     for _, key in ipairs(crops.dropsOf(id)) do
       if cfg.resources and cfg.resources[key] and (config.resource(key).stop or 0) > 0 then
         counted = true
-        if (seeds.productCount(key) or 0) < config.capacity(key) then return false end
+        if (seeds.productCount(key) or 0) >= IDLE_FULL * config.capacity(key) then return true end
       end
     end
-    return true -- nothing configured (or only stop = 0 entries) counts as nothing to grow
+    return not counted -- nothing configured (or only stop = 0 entries) counts as nothing to grow
   end
 
   local cands = {}

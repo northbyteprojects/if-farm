@@ -337,6 +337,8 @@ mode, for testing without robots).
 Pure decisions (PLAN.md section 6). `planner.pass()` runs after every `stock_updated` (debounced) and calls
 `farms.assign`, `farms.release`, `farms.swap`. `planner.explain(cropId) -> text` says why a crop is or isn't running
 (shown on the Resources page). Keeps `store.plan = { needed = {...}, lastSwap = { [farm] = uptime } }`.
+Idle filling (free farms, nothing needed) treats a crop as full once any product with stop > 0 holds `IDLE_FULL`
+(90%) of its drawer slot (`config.capacity`).
 
 ## Seeds (`seeds` module)
 

@@ -296,7 +296,9 @@ drawers) x the item's max stack size. A resource with `min = 0` never causes a p
    higher, that farm is swapped. The same goes for sub-soil clashes: if the new crop needs blocks a running crop holds,
    and that crop has lower priority, it's swapped out.
 5. **Filling idle farms:** with no needed crops left, free farms grow the highest-priority crops whose drawers aren't
-   full yet. When a drawer is full, that crop is swapped for the next. Farms with nothing to grow are unloaded and sit
+   full yet. A crop counts as full once any of its wanted products holds 90% of its drawer slot (waiting for all of
+   them would overfill the fast ones; the rest of the slot takes what the farm makes before it is switched over); it
+   is then swapped for the next. Farms with nothing to grow are unloaded and sit
    empty, using no power.
 6. A guard stops a just-started crop being swapped straight away: 1 minute by default. One global setting, which any
    crop can override with its own value (0 turns it off). Maintenance never waits for the guard.
