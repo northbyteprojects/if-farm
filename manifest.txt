@@ -1,4 +1,4 @@
-version c572fa2
+version fac653e
 config.example.lua 10819
 data/crops.lua 107833
 eeprom/main.lua 4478
@@ -16,8 +16,8 @@ src/main.lua 5884
 src/mod/config.lua 33042
 src/mod/crops.lua 2123
 src/mod/editor.lua 11429
-src/mod/farms.lua 18284
-src/mod/jobs.lua 53859
+src/mod/farms.lua 19754
+src/mod/jobs.lua 55143
 src/mod/log.lua 2716
 src/mod/maint.lua 6145
 src/mod/nav.lua 8861
@@ -33,4 +33,4 @@ src/mod/store.lua 2197
 src/mod/supplies.lua 3186
 src/mod/ui.lua 67362
 src/mod/update.lua 6966
-src/robot/agent.lua 20509
+src/robot/agent.lua 21168

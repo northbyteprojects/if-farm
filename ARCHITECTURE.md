@@ -320,7 +320,13 @@ farms.swap(name, cropId)                   -- release then assign when empty, in
 farms.tick()                               -- inside the farms task: advances every state machine on evidence
 farms.onClickDone(name, jobId, ok)         -- jobs calls this when a farm click finished
 farms.capacity(name) -> (2*(3+2*tier)+1)^2
+farms.clickSoon() -> bool                  -- a farm is LOADING (or STARTING, not yet in farm mode): idle robots wait
 ```
+
+**Loading.** Seeds leave storage when Logistics Pipes picks them up, and the input bus is as empty while they travel as
+once the controller has taken them in. So a load counts as done when storage has dropped by the load (less slack) and
+the bus has then stayed empty for `LOAD_SETTLE` (8 s; any stack seen restarts the wait). While a farm waits for its
+seeds it raises `stock_poll_now` every `LOAD_POLL` (3 s), so the drop is seen in seconds, not at the next pollSeconds.
 
 Clicks are requested through `jobs.request{ kind = "click", farm = name, from = mode, to = mode, priority = p }`.
 With no robots configured, jobs shows the click as a prompt on the screen and the user confirms it there (manual
@@ -438,7 +444,10 @@ The Charger is first come, first served: a trip to `charger` joins `chargeQueue`
 cell only when fewer robots still waiting asked before it than there are free cells. Charged (95%), a robot leaves
 at once: for its next job if one is queued, else to a free park cell. Robots with nothing to do queue for the
 Charger below 75% (`IDLE_CHARGE`) and otherwise go to a free park cell (job kind `park`, which never waits for a
-taken cell). A failed move next to a robot that is not known to be in that cell counts once; the second "solid" at
+taken cell), except while `farms.clickSoon()`: then they stay where they are for up to `LINGER` (180 s), so the robot
+that switched a farm to input mode is still there for the farm-mode click and the kick. A click step's remaining
+clicks go to the robot as one `use` command (`times`; the robot spaces them 0.25 s apart and answers `count`), after
+one inventory read per step. A failed move next to a robot that is not known to be in that cell counts once; the second "solid" at
 the same cell in one trip marks it as a wall (a block beside a robot, such as the Charger itself).
 The Setup page's drive mode emits `robot_drive(addr, on)` and, after each move, `robot_moved(addr, pos)`: while a
 robot is driven every jobs command to it waits (`call`), it takes no new job and never steps aside; a trip that was

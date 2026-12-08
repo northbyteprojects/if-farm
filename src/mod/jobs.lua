@@ -24,6 +24,7 @@ local LOW_ENERGY = 0.30
 local CRIT_ENERGY = 0.10      -- below this even maintenance waits for the Charger
 local CHARGE_DONE = 0.95
 local STOCK_PRIO = 0.2        -- an idle robot's own fetch of a missing screwdriver / soft mallet (real work comes first)
+local LINGER = 180            -- an idle robot waits up to this long (s) before parking while a farm loads or starts
 local IDLE_CHARGE = 0.75      -- an idle robot below this joins the Charger queue; charged (CHARGE_DONE) it parks again
 local CHARGE_TIMEOUT = 900
 local MAX_REPLAN = 5           -- failed moves into cells the map already had as walls, per trip
@@ -890,8 +891,8 @@ local function doClick(rs, job, step)
   end
   local replaced = false
   local i = first
+  local slot                -- the tool's slot: the inventory is read once per step (again after a new tool)
   while i <= n do
-    local slot
     if tool == "screwdriver" then
       local ok2, st = call(rs, "status", {}, 10)
       local why = ok2 and st.tool and st.tool.why
@@ -903,7 +904,7 @@ local function doClick(rs, job, step)
         local okg, eg = ensureAt(rs, step.spot)
         if not okg then return false, eg end
       end
-    else
+    elseif not slot then
       local inv, e = inventory(rs, false)
       if not inv then return false, e end
       local item = findKind(inv, tool)
@@ -913,7 +914,10 @@ local function doClick(rs, job, step)
     end
     job.inflight = { step = job.step, i = i }
     save()
-    local okc, res, errc = call(rs, "use", { slot = slot, face = "front", sneak = false }, 25)
+    -- the remaining clicks of a step go in one command (the robot spaces them a quarter second apart): a mallet kick
+    -- is off and on again at once, not two round trips with an inventory read each
+    local times = tool == "screwdriver" and 1 or (n - i + 1)
+    local okc, res, errc = call(rs, "use", { slot = slot, face = "front", sneak = false, times = times }, 25)
     if errc == "rebooted" then
       local policy = inflightPolicy(tool, res.finished and "finished" or "started")
       waitOnline(rs, 60)
@@ -924,17 +928,18 @@ local function doClick(rs, job, step)
       job.inflight = nil
     end
     if okc and res and res.used then
-      job.state.clicked = i
-      i = i + 1
-      if i <= n then rt.sleep(1) end
+      local took = math.max(1, math.min(tonumber(res.count) or 1, times))   -- an older robot program clicks once
+      i = i + took
+      job.state.clicked = i - 1
+      if i <= n then rt.sleep(0.25) end
     elseif okc == nil and errc == "rebooted" then
-      rs.handOk = false   -- retry the same click once the robot is back
+      rs.handOk, slot = false, nil   -- retry the same click once the robot is back
     else
       if (tool == "screwdriver" or tool == "mallet") and not replaced then
         -- the click failed: the tool is probably gone or worn out; get a new one and try again
         local okf, ef = fetchFromSupply(rs, { tool })
         if not okf then return false, ef end
-        replaced = true
+        replaced, slot = true, nil
         local okg, eg = ensureAt(rs, step.spot)
         if not okg then return false, eg end
       else
@@ -1215,8 +1220,15 @@ local function pickJob(rs)
 end
 
 
+local function farmsClickSoon()
+  local ok, farms = pcall(require, "farms")
+  if not ok or type(farms) ~= "table" or not farms.clickSoon then return false end
+  local ok2, soon = pcall(farms.clickSoon)
+  return ok2 and soon == true
+end
+
 local function runnerLoop(rs)
-  local idleSince
+  local idleSince, idleStart    -- idleSince restarts every 10 s (the park/charge check); idleStart stays
   while true do
     local known = false
     for _, a in ipairs(registeredRobots()) do if a == rs.addr then known = true end end
@@ -1229,7 +1241,7 @@ local function runnerLoop(rs)
     if not (rec and rec.online) then
       rt.sleep(2)
     elseif rs.driving then
-      idleSince = nil
+      idleSince, idleStart = nil, nil
       rt.sleep(1)
     else
       local job = pickJob(rs)
@@ -1245,7 +1257,7 @@ local function runnerLoop(rs)
         end
       end
       if job then
-        idleSince = nil
+        idleSince, idleStart = nil, nil
         if job.kind ~= "fetch" then rs.stocked = nil end      -- look at the tools again once this job is done
         local ok, err = pcall(runJob, rs, job)
         if not ok then
@@ -1255,6 +1267,7 @@ local function runnerLoop(rs)
         end
       else
         idleSince = idleSince or now()
+        idleStart = idleStart or now()
         -- another robot needs this cell
         if rs.yieldReq then stepAside(rs, true) end
         -- carry a screwdriver and a soft mallet at all times, so a mode click and the kick after it (two mallet
@@ -1284,7 +1297,10 @@ local function runnerLoop(rs)
             jobs.request({ kind = "charge", robot = rs.addr, priority = 0 })
           elseif pos and onSpot(rs, "charger") then
             stepAside(rs, true, "is charged and leaves the Charger")
-          elseif pos and nav.spot("base") and not onSpot(rs, "base") and freeIn(rs, "base") then
+          elseif pos and nav.spot("base") and not onSpot(rs, "base") and freeIn(rs, "base")
+              and not (now() - idleStart < LINGER and farmsClickSoon()) then
+            -- a farm that is loading or starting will want its start clicks soon: wait here (up to LINGER) rather
+            -- than flying home and straight back
             jobs.request({ kind = "park", robot = rs.addr, priority = 0 })
           end
           idleSince = now()

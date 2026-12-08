@@ -442,12 +442,28 @@ ops.use = function(a)
     local ok, why = ic.equip()
     if not ok then return false, nil, "equip: " .. tostring(why) end
   end
-  local used, how = robot.use(f[1], f[2], a.sneak and true or false)
+  -- times: several clicks in one command (a soft mallet's off-and-on kick), a quarter second apart; count says how
+  -- many took. Messages that come in meanwhile are handled as usual.
+  local times = math.max(1, math.min(tonumber(a.times) or 1, 8))
+  local used, how, count = false, nil, 0
+  for k = 1, times do
+    used, how = robot.use(f[1], f[2], a.sneak and true or false)
+    if not used then break end
+    count = k
+    if k < times then
+      local untilT = computer.uptime() + 0.25
+      repeat
+        local sig = table.pack(computer.pullSignal(math.max(0, untilT - computer.uptime())))
+        if sig[1] then handle(table.unpack(sig, 1, sig.n)) end
+      until computer.uptime() >= untilT
+    end
+  end
+  used = count > 0
   if slot then
     robot.select(slot)
-    if not ic.equip() then return false, { used = used and true or false, how = how }, "equip back failed" end
+    if not ic.equip() then return false, { used = used, how = how, count = count }, "equip back failed" end
   end
-  return true, { used = used and true or false, how = how }
+  return true, { used = used, how = how, count = count }
 end
 
 ops.inv = function(a)

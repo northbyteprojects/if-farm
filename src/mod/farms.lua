@@ -16,6 +16,8 @@ local TIMEOUT = { load = 60, confirm = 30, unload = 60, fluidEvery = 30, silent 
 local NEXT = { input = "farm", farm = "output", output = "input" }
 local BUSY = { LOADING = true, STARTING = true, UNLOADING = true, RESETTING = true }
 
+local LOAD_POLL = 3           -- seconds between storage reads while a farm waits for its seeds
+local LOAD_SETTLE = 8         -- seconds the input bus must stay empty once the seeds left storage (pipe travel time)
 local S -- store.farms: { [name] = record }
 local visitCounter = 0
 
@@ -163,6 +165,15 @@ local function checkFluids(name, f, fc)
 end
 
 -- public ---------------------------------------------------------------------------------------------
+
+-- true while a farm is loading or about to start: a click (to farm mode, with the kick) will be asked for soon, so
+-- idle robots stay where they are instead of parking (jobs.runnerLoop)
+function M.clickSoon()
+  for _, f in pairs(S or {}) do
+    if f.state == "LOADING" or (f.state == "STARTING" and f.mode ~= "farm") then return true end
+  end
+  return false
+end
 
 function M.capacity(name)
   local fc = cfgFarm(name)
@@ -412,10 +423,25 @@ local function tickFarm(name)
       return
     end
     local L = f.load
+    -- the seeds are on their way: read storage every few seconds instead of every pollSeconds, so the start clicks
+    -- follow soon after they arrive (an idle robot waits for them rather than going home, jobs.runnerLoop)
+    if now() - (M.lastLoadPoll or -1e9) >= LOAD_POLL then M.lastLoadPoll = now() rt.emit("stock_poll_now") end
     local dropped = L.base - (stock.count(c.seed) or 0)
     local enough = dropped >= L.n - slack(L.n)
     local timedOut = now() - L.sentAt >= TIMEOUT.load
-    if (enough and busEmpty(fc)) or timedOut then
+    -- Seeds leave storage when Logistics Pipes picks them up, and the input bus is just as empty while they are still
+    -- in the pipes as once the controller has taken them in. So the bus must stay empty for LOAD_SETTLE seconds after
+    -- they left (they take about 5 s on a small network); any stack seen in the bus starts the wait again.
+    local settled = false
+    if enough then
+      if busEmpty(fc) then
+        L.emptySince = L.emptySince or now()
+        settled = now() - L.emptySince >= LOAD_SETTLE
+      else
+        L.emptySince = nil
+      end
+    end
+    if settled or timedOut then
       if timedOut and dropped < 1 then
         -- nothing left storage: send again, give up after two more tries
         f.tries = (f.tries or 0) + 1
