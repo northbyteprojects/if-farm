@@ -585,12 +585,15 @@ new problem is rolled once per ~1000 running ticks at 1 in 6000, so about one pe
   second) and each tick gives each of them the same charge (`chargerChargeRate=100` x speed from the redstone level,
   or full speed with no signal once it is inverted with a screwdriver), while its network has power. The power cable
   takes one side, so up to 5 robots charge at once.
-- **Robot energy** (OpenComputers.cfg `power.cost`, `power.buffer`): a running robot uses 0.5 (computer) + 0.25
-  (robot) per tick = 15 per second, 15 per block moved, 2.5 per turn, plus 10 per hunger point of tool use; its buffer
-  holds 20,000 (more with battery upgrades). So about 22 minutes switched on away from the Charger with no moving, or
-  about 1,300 blocks of moving. Idle robots wait on the Charger. A robot built in a **creative** case is refilled to
-  full every tick (`Robot.updateEntity`: tier 3 -> `changeBuffer(+inf)`), which is why the test robot never lost
-  energy; real robots (tier 1-3 cases) do.
+- **Robot energy** (OpenComputers.cfg `power.cost`, `power.buffer`; `Robot` calls `machine.setCostPerTick(robotCost)`,
+  which replaces the computer's 0.5): a running robot uses 0.25 per tick, a sleeping one (waiting in `pullSignal`) a
+  tenth of that; 15 per block moved, 2.5 per turn, 10 per hunger point of tool use; and each wireless message costs
+  strength x 0.05 (20 at the Tier 2 card's default 400 blocks; a robot sends its status every 10 s, so about 2 per
+  second). Its buffer holds 20,000 (more with battery upgrades): hours of waiting, about 1,300 blocks of moving. 1 OC
+  energy = 2.5 EU (`power.value.IndustrialCraft2=400`); the Power Converter takes at most 500 per tick (1,250 EU/t).
+  Idle robots wait on the Charger. A robot built in a **creative** case is refilled to full every tick
+  (`Robot.updateEntity`: tier 3 -> `changeBuffer(+inf)`), which is why the test robot never lost energy; real robots
+  (tier 1-3 cases) do.
 
 ### Robot clicks name the face (`li.cil.oc.server.component.Agent.use`)
 
