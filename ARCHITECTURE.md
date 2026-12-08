@@ -423,7 +423,7 @@ avoid other robots' cells, flights and claims; a failed move next to another rob
 (at most 60 times per trip) and never marks a wall. A spot held by another robot is waited for (15 min, then the job
 fails with the alert `wait:<robot>`); a holder that is idle, waiting itself, or on a park job gets `yieldReq` and
 steps aside (to a free park cell, else a free neighbour that is no spot). A robot on a charge job keeps its cell.
-`charger` and `base` are pools (`charger2`, `base2`, ...): robot k prefers cell k, else the nearest free one.
+`charger` and `base` are pools (`charger2`, `base2`, ...): a robot takes the cell it stands on, else the nearest free one.
 The Charger is first come, first served: a trip to `charger` joins `chargeQueue`, and a robot takes a free charge
 cell only when fewer robots still waiting asked before it than there are free cells. Charged (95%), a robot leaves
 at once: for its next job if one is queued, else to a free park cell. Robots with nothing to do queue for the

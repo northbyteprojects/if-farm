@@ -1,4 +1,4 @@
-config.example.lua 3420180632
+config.example.lua 3633894381
 data/crops.lua 1225079064
 eeprom/main.lua 3957668679
 eeprom/main.min.lua 3850275860
@@ -16,7 +16,7 @@ src/mod/config.lua 3373351745
 src/mod/crops.lua 895798702
 src/mod/editor.lua 3413577482
 src/mod/farms.lua 4223922591
-src/mod/jobs.lua 3108939365
+src/mod/jobs.lua 1621250269
 src/mod/log.lua 3247522262
 src/mod/maint.lua 324707376
 src/mod/nav.lua 3462458157

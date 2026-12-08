@@ -46,9 +46,9 @@ return {
   -- Named places the robots go to. You can set them from the Setup page ("save here" with a robot standing there).
   --   base            where a robot with nothing to do waits (not the charger spot)
   --   charger         a cell next to the robot Charger; the robot faces the charger
-  -- With more than one robot, add a charge cell and a park cell for each: charger2, charger3, ... (other sides of the
-  -- same Charger, which charges every robot touching it, or another Charger) and base2, base3, ... Robot 2 uses
-  -- charger2 / base2 when free, else any free one. The Charger is first come, first served: a robot that is charged
+  -- More cells of each: charger2, charger3, ... (other sides of the same Charger, which charges every robot touching
+  -- it, or another Charger) and base2, base3, ... A robot always takes the free one nearest to it, so even one robot
+  -- gains from several (it needn't cross the base). The Charger is first come, first served: a robot that is charged
   -- leaves it at once (for its next job, or a free park cell), so with one charge cell the robots just take turns.
   --   toolboxCharger  charger holding the shared GregTech toolboxes; slots = how many toolboxes it holds
   --   supply          chest holding screwdrivers, soft mallets and duct tape

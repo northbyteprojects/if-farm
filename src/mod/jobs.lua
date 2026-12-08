@@ -504,21 +504,15 @@ local function yieldable(o, prio)
   return o.cur.kind == "park" and o.cur.priority < 1 and prio > o.cur.priority
 end
 
-local function robotIndex(addr)
-  for i, a in ipairs(registeredRobots()) do if a == addr then return i end end
-  return 1
-end
 
--- the spot name to go to for spotName: itself, or for a pool the cell this robot stands on, else its own numbered
--- cell when free, else the free one nearest. Second value true: every cell of the pool is taken.
+-- the spot name to go to for spotName: itself, or for a pool the cell this robot stands on, else the free one nearest
+-- (ties: the lower number). Second value true: every cell of the pool is taken.
 local function pickCell(rs, spotName)
   if not POOLS[spotName] then return spotName, false end
   local cells = nav.cells(spotName)
   if #cells == 0 then return nil end
   local here = cellOf(rs)
   for _, n in ipairs(cells) do if here and nav.same(here, nav.spot(n)) then return n, false end end
-  local own = cells[robotIndex(rs.addr)]
-  if own and not holder(rs, nav.spot(own)) then return own, false end
   local best, bd
   for _, n in ipairs(cells) do
     local s = nav.spot(n)
