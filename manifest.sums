@@ -19,7 +19,7 @@ src/mod/farms.lua 3395558060
 src/mod/jobs.lua 1621250269
 src/mod/log.lua 3247522262
 src/mod/maint.lua 324707376
-src/mod/nav.lua 3462458157
+src/mod/nav.lua 1940504402
 src/mod/perf.lua 3483592235
 src/mod/planner.lua 1148214955
 src/mod/reset.lua 3575450622
@@ -30,6 +30,6 @@ src/mod/stock_ae2.lua 917228693
 src/mod/stock_lp.lua 634879350
 src/mod/store.lua 370138843
 src/mod/supplies.lua 3953266128
-src/mod/ui.lua 2014553768
+src/mod/ui.lua 2480365607
 src/mod/update.lua 2622070457
 src/robot/agent.lua 3110084362

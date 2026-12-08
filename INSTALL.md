@@ -347,6 +347,14 @@ garbage, so it stays steady.
 Page 6, "Check for update", then "Install update" (the computer restarts). Robots pick up the new program when they
 restart: "Restart all robots" on the same page.
 
+### The robots' map
+
+The main computer keeps the map the robots learn (walls they bumped into, cells they flew through) in its saved state,
+so it survives restarts and soft resets. A wall is only forgotten when a robot stands in that cell, and routes go round
+known walls, so after you take blocks away (a rebuild, a new shortcut) the robots keep going round the gap. Page 6,
+"Forget the learned map" (the row shows how many walls are known; Enter twice) wipes it; the robots learn it again as
+they go. A hard reset wipes it too.
+
 ### Resetting
 
 Page 6, section "Reset". Both need several Enters on the same row, each with its own warning (moving off the row starts

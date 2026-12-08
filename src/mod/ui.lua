@@ -1303,6 +1303,16 @@ local function setupLines(w)
       setMsg(ok and "restart sent to all robots" or ("robots.rebootAll: " .. tostring(err)), ok and "ok" or "err")
     end
   end)
+  local okc, walls, flown = call("nav", "counts")
+  add("  Forget the learned map (" .. (okc and (tostring(walls) .. " walls, " .. tostring(flown) .. " cells flown") or "n/a")
+    .. "; after a rebuild)", nil, function()
+    if confirmSteps("forgetmap", {
+        "Forget every wall and path the robots have learned? They learn them again by bumping into things." }) then
+      local ok, w2 = call("nav", "forget")
+      setMsg(ok and ("map forgotten (" .. tostring(w2) .. " walls); the robots learn it again as they go")
+        or ("nav.forget: " .. tostring(w2)), ok and "ok" or "err", 10)
+    end
+  end)
   add("")
   add("Reset", c.accent)
   add("  Soft reset: start the farms over (you empty them by hand; config, robots and spots stay)", nil, function()

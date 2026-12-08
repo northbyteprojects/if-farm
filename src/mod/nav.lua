@@ -72,6 +72,25 @@ end
 
 function nav.isBlocked(c) ensure() return map.blocked[cellKey(c)] == true end
 
+-- walls learned, cells flown
+function nav.counts()
+  ensure()
+  local n = 0
+  for _ in pairs(map.blocked) do n = n + 1 end
+  return n, map.nflown
+end
+
+-- Forget the learned map (after a rebuild: a wall that is gone stays marked until a robot stands in its cell, and
+-- routes go round it). The robots learn the walls again as they bump into them; trips in progress plan from here on.
+function nav.forget()
+  ensure()
+  local walls, flown = nav.counts()
+  map.blocked, map.flown, map.nflown = {}, {}, 0
+  store.set("nav", map)
+  log.info("nav: learned map forgotten (%d walls, %d flown cells)", walls, flown)
+  return walls, flown
+end
+
 -- cells a robot really flew through (steps of a finished path)
 function nav.markFlown(cells)
   ensure()

@@ -416,6 +416,8 @@ nav.route(from, to, avoid) -> steps | nil, err   -- inside a task; A* over 6-nei
                                           -- cells and the keys in `avoid` (other robots; optional, goal excepted);
                                           -- prefers already-flown cells; node limit 20000, yields every 500
 nav.markBlocked(cell), nav.markFree(cell), nav.key(cell)
+nav.counts() -> walls, flownCells         -- for the Setup page row
+nav.forget() -> walls, flownCells         -- wipe the learned map (Setup page, "Forget the learned map")
 nav.spot(name) -> { x, y, z, face } | nil  -- from cfg.spots, farm clicks and maintGroups spots
 nav.cells(name) -> { "charger", "charger2", ... }   -- a pool: the spot and its numbered siblings
 nav.isSpotCell(cell) -> bool              -- a configured spot's cell (never learned as a wall)
