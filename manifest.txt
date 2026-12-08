@@ -1,4 +1,4 @@
-version 5b08943
+version 5163c18
 config.example.lua 10819
 data/crops.lua 107833
 eeprom/main.lua 4478
@@ -22,7 +22,7 @@ src/mod/log.lua 2716
 src/mod/maint.lua 6145
 src/mod/nav.lua 8225
 src/mod/perf.lua 14216
-src/mod/planner.lua 15843
+src/mod/planner.lua 16037
 src/mod/reset.lua 3108
 src/mod/robots.lua 11380
 src/mod/seeds.lua 9146
@@ -31,6 +31,6 @@ src/mod/stock_ae2.lua 13919
 src/mod/stock_lp.lua 8781
 src/mod/store.lua 2197
 src/mod/supplies.lua 3186
-src/mod/ui.lua 64168
+src/mod/ui.lua 65358
 src/mod/update.lua 6960
 src/robot/agent.lua 20509

@@ -154,10 +154,14 @@ single player).
 
 The screen has 7 pages: press **1-7** (or F1-F7), or touch the tab names.
 
+**P** (on any page) pauses planning: no farm is loaded, swapped or unloaded until you press P again, so you can set
+priorities without farms changing under you. Farms keep running, and maintenance and restarts go on. The top line
+shows PAUSED meanwhile, and the pause is kept across a restart.
+
 | Page | What |
 |---|---|
 | 1 Overview | Farms, robots, alerts |
-| 2 Resources | Each product's stock, min, stop and priority; edit them in place (arrows, Enter) |
+| 2 Resources | Each product's stock, min, stop and priority; edit them in place: Enter starts with an empty field, type the value, Enter saves (an arrow key, or Enter with nothing typed, keeps the old value) |
 | 3 Seeds | Seeds and sub-soil blocks against their targets, and what to make |
 | 4 Jobs | The robot job queue |
 | 5 Alerts | Alerts and the log |

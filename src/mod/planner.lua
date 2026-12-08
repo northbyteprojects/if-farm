@@ -51,6 +51,7 @@ local function fits(cfgFarmTier, c) return cfgFarmTier >= (c.minTier or -1) end
 
 function M.pass()
   if busy then return end
+  if store.get("paused") then return end                  -- P on the screen: no new crops, swaps or unloads
   if type(store.get("reset")) == "table" then return end   -- a reset waits for the user
   busy = true
   local ok, err = pcall(function()
@@ -444,6 +445,7 @@ function M.explain(cropId)
       return string.format("%s on %s", string.lower(f.state), name)
     end
   end
+  if store.get("paused") then return "planning paused (P on the screen resumes)" end
   if why[cropId] then return why[cropId] end
   local plan = store.get("plan") or {}
   if plan.cropNeeded and plan.cropNeeded[cropId] then return "needed" end

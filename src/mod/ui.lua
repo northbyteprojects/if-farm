@@ -392,6 +392,11 @@ local function drawHeader(w)
   local mem = "mem " .. fmtCount(free)
   screen.text(w - #mem, 1, mem, c.dim, c.bg)
   screen.text(w - #mem - #atext - 2, 1, atext, (n and n > 0) and c.warn or c.ok, c.bg)
+  local _, paused = call("store", "get", "paused")
+  if paused then
+    local pt = " PAUSED (P resumes) "
+    screen.text(w - #mem - #atext - #pt - 4, 1, pt, c.bannerfg, c.bannerbg)
+  end
 end
 
 local function drawFooter(w, h, help)
@@ -679,7 +684,12 @@ local function keyResources(code, char)
   if S.edit then
     -- cancel: move off the field with an arrow key (Esc never arrives: Minecraft closes the screen with it).
     -- Backspace and Delete both erase the last character.
-    if code == 1 or code == 200 or code == 208 or code == 203 or code == 205 then S.edit = nil
+    if code == 1 or code == 200 or code == 208 or code == 203 or code == 205 then
+      setMsg(S.edit.name .. " " .. S.edit.field .. " unchanged", "ok")
+      S.edit = nil
+    elseif (code == 28 or code == 156) and S.edit.buf == "" then
+      setMsg(S.edit.name .. " " .. S.edit.field .. " unchanged", "ok")
+      S.edit = nil
     elseif code == 28 or code == 156 then
       local ok, err = commitEdit()
       if ok then setMsg("saved " .. S.edit.name .. " " .. S.edit.field, "ok"); S.edit = nil
@@ -700,7 +710,10 @@ local function keyResources(code, char)
       local field = FIELDS[S.sel.rescol or 1]
       local text = readConfigText()
       local cur = text and getResourceField(text, r.name, field) or ""
-      S.edit = { name = r.name, field = field, buf = (cur:gsub("[\"']", "")) }
+      -- the field starts empty; an arrow key, or Enter on an empty field, keeps the old value
+      S.edit = { name = r.name, field = field, buf = "", was = (cur:gsub("[\"']", "")) }
+      setMsg(string.format("%s %s: type the new value (was %s). Enter saves, an arrow key keeps it", r.name, field,
+        S.edit.was ~= "" and S.edit.was or "not set"), "warn", 30)
     end
     return true
   end
@@ -1397,7 +1410,7 @@ local PAGES = {
       if S.faultPrompt then
         return S.faultPrompt .. ": which mode is the controller in now? I input  F farm  O output  U don't know   (Backspace cancels)"
       end
-      return "Up/Down pick a farm   Enter clear its FAULT   1-7 pages   C confirm manual click"
+      return "Up/Down pick a farm   Enter clear its FAULT   P pause planning   1-7 pages   C confirm manual click"
     end },
   { draw = drawResources, key = keyResources, help = "Arrows move   Enter edit (number or 5%), Enter again saves, an arrow key cancels   C confirm click" },
   { draw = drawSeeds, key = function(code) return navigate(code, 1000, "seeds", 10) end, help = "Up/Down scroll" },
@@ -1477,6 +1490,14 @@ local function onKeyDown(_, _, char, code)
   local pg = PAGES[S.page]
   if S.drive and S.page == 6 then keyDrive(code, char); redraw(); return end
   if not S.edit then
+    if char == 112 or char == 80 then                     -- P: pause / resume the planner
+      local _, paused = call("store", "get", "paused")
+      call("store", "set", "paused", (not paused) or nil)
+      if paused then log.info("ui: planning resumed") setMsg("planning resumed", "ok")
+      else log.info("ui: planning paused") setMsg("planning paused: farms keep what they have until you press P again", "warn", 10) end
+      redraw()
+      return
+    end
     if code >= 59 and code <= 65 then switchPage(code - 58); redraw(); return end
     if char and char >= 49 and char <= 55 then switchPage(char - 48); redraw(); return end
     if char == 99 or char == 67 then
