@@ -677,7 +677,8 @@ end
 local function keyResources(code, char)
   local rows = resourceRows() or {}
   if S.edit then
-    if code == 1 then S.edit = nil
+    -- cancel: Delete, or Backspace when the field is empty (Esc never arrives: Minecraft closes the screen with it)
+    if code == 1 or code == 211 or (code == 14 and S.edit.buf == "") then S.edit = nil
     elseif code == 28 or code == 156 then
       local ok, err = commitEdit()
       if ok then setMsg("saved " .. S.edit.name .. " " .. S.edit.field, "ok"); S.edit = nil
@@ -1044,9 +1045,12 @@ local function driveFace(delta)
   end)
 end
 
+-- numpad digits drive as well: 8 / 2 / 4 / 6 north, south, west, east; 9 up, 3 down
+local NUMPAD_MOVES = { [56] = 200, [50] = 208, [52] = 203, [54] = 205, [57] = 201, [51] = 209 }
+
 local function keyDrive(code, char)
-  if code == 1 then endDrive(); return end
-  local m = MOVES[code]
+  if code == 1 or code == 14 or code == 211 then endDrive(); return end
+  local m = MOVES[code] or (char and NUMPAD_MOVES[char] and MOVES[NUMPAD_MOVES[char]])
   if m then driveMove(m)
   elseif char == 81 or char == 113 or char == 91 then driveFace(-1)
   elseif char == 69 or char == 101 or char == 93 then driveFace(1) end
@@ -1071,7 +1075,7 @@ local function drawDrive(y0, y1, w)
     "Left / Right   one block west (-x) / east (+x)",
     "PgUp / PgDn    one block up / down",
     "Q or [ / E or ]  turn to the previous / next compass direction",
-    "Esc            leave drive mode",
+    "Backspace      leave drive mode (or switch page)       Numpad 8/2/4/6 move, 9 up, 3 down",
     "Keys are ignored while a move runs. impossible move = too high above ground.",
   }
   for i, l in ipairs(help) do
@@ -1366,7 +1370,7 @@ local function keyOverview(code, char)
   names = okl and list(names) or {}
   if S.faultPrompt then
     local name = S.faultPrompt
-    if code == 1 then S.faultPrompt = nil; return true end
+    if code == 1 or code == 14 or code == 211 then S.faultPrompt = nil; return true end
     local mode = char and FAULT_MODES[char]
     if mode then
       S.faultPrompt = nil
@@ -1390,16 +1394,16 @@ end
 local PAGES = {
   { draw = drawOverview, key = keyOverview, help = function()
       if S.faultPrompt then
-        return S.faultPrompt .. ": which mode is the controller in now? I input  F farm  O output  U don't know   (Esc cancels)"
+        return S.faultPrompt .. ": which mode is the controller in now? I input  F farm  O output  U don't know   (Backspace cancels)"
       end
       return "Up/Down pick a farm   Enter clear its FAULT   1-7 pages   C confirm manual click"
     end },
-  { draw = drawResources, key = keyResources, help = "Arrows move   Enter edit (number or 5%)   Esc cancel   C confirm click" },
+  { draw = drawResources, key = keyResources, help = "Arrows move   Enter edit (number or 5%)   Del cancels an edit   C confirm click" },
   { draw = drawSeeds, key = function(code) return navigate(code, 1000, "seeds", 10) end, help = "Up/Down scroll" },
   { draw = drawJobs, key = function(code) return navigate(code, 1000, "jobs", 10) end, help = "Up/Down scroll   C confirm manual click" },
   { draw = drawAlerts, key = keyAlerts, help = "Up/Down/PgUp/PgDn scroll the log" },
   { draw = drawSetup, key = keySetup, help = function()
-      if S.drive then return "Arrows move   PgUp/PgDn up/down   Q/E turn   Esc leave drive mode" end
+      if S.drive then return "Arrows move   PgUp/PgDn up/down   Q/E turn   Backspace leave drive mode" end
       return "Up/Down select   Enter act   Left/Right pick robot   R rescan components"
     end },
   { draw = drawConfigPage, help = "Enter opens the editor" },

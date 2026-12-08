@@ -167,6 +167,12 @@ function rt.off(id)
   end
 end
 
+-- LWJGL key codes of the numpad -> character code (numpad Enter, 156, is handled as Enter where Enter is read)
+local NUMPAD_KEYS = { [82] = "0", [79] = "1", [80] = "2", [81] = "3", [75] = "4", [76] = "5", [77] = "6", [71] = "7",
+                      [72] = "8", [73] = "9", [83] = ".", [78] = "+", [74] = "-", [55] = "*", [181] = "/" }
+local NUMPAD = {}
+for code, ch in pairs(NUMPAD_KEYS) do NUMPAD[code] = ch:byte() end
+
 function rt.emit(name, ...)
   queue[#queue + 1] = table.pack(name, ...)
 end
@@ -302,6 +308,10 @@ function rt.run()
     tasks = alive
     local timeout = (#queue > 0 or idleN > 0) and 0 or nextWake(rt.now())
     local sig = table.pack(computer.pullSignal(timeout))
+    -- numpad keys arrive with their key code but char 0: give them the character they are labelled with
+    if (sig[1] == "key_down" or sig[1] == "key_up") and (sig[3] == 0 or sig[3] == nil) and NUMPAD[sig[4]] then
+      sig[3] = NUMPAD[sig[4]]
+    end
     if sig.n > 0 and sig[1] ~= nil then dispatch(table.unpack(sig, 1, sig.n))
     elseif idleN > 0 and #queue == 0 then runIdle() end
   end

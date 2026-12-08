@@ -1,6 +1,7 @@
 -- Full-screen text editor (used for the config file). Event driven: open() returns at once and the handlers
 -- registered on first use do the work. Keys: arrows, PgUp/PgDn, Home/End, Backspace/Delete, Enter, Tab (2 spaces),
--- Ctrl+S save, Ctrl+Q or Escape quit (asks again if there are unsaved changes), F4 next error.
+-- Ctrl+S save, Ctrl+Q quit (asks again if there are unsaved changes), F4 next error. (Escape is no use: in
+-- Minecraft it closes the screen before the computer sees it.)
 local screen = require("screen")
 
 local editor = {}
