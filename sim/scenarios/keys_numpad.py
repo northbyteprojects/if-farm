@@ -1,6 +1,6 @@
 """Keys that work in Minecraft: numpad keys arrive with char 0 (only the key code), so they are given their
 characters (pages switch, digits type in the editor and in a Resources edit); Esc never reaches the computer, so
-Delete cancels a Resources edit and Backspace leaves drive mode; in drive mode the numpad drives (6 = east)."""
+an arrow key cancels a Resources edit (Delete only erases) and Backspace leaves drive mode; in drive mode the numpad drives (6 = east)."""
 import importlib.util
 import os
 import rigs
@@ -32,9 +32,12 @@ def run():
     key(m, 79); key(m, 82); key(m, 82)                    # numpad 1 0 0
     rig.run(1)
     assert "100_" in rig.screen_text(m), "numpad digits did not type: " + rig.screen_text(m)[:800]
-    key(m, 211)                                           # Delete cancels
+    key(m, 211)                                           # Delete erases a character, it does not cancel
     rig.run(1)
-    assert "100_" not in rig.screen_text(m), "Delete did not cancel the edit"
+    assert "10_" in rig.screen_text(m) and "100_" not in rig.screen_text(m), "Delete did not erase: " + rig.screen_text(m)[:800]
+    key(m, 200)                                           # an arrow key cancels the edit
+    rig.run(1)
+    assert "10_" not in rig.screen_text(m), "the arrow key did not cancel the edit"
     # editor: numpad digits type
     key(m, 8 + 0, ord("7"))                               # page 7 opens the editor
     rig.run(2)

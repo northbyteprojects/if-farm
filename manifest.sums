@@ -30,6 +30,6 @@ src/mod/stock_ae2.lua 917228693
 src/mod/stock_lp.lua 669315053
 src/mod/store.lua 370138843
 src/mod/supplies.lua 3953266128
-src/mod/ui.lua 2408482114
+src/mod/ui.lua 1449567117
 src/mod/update.lua 1905433886
 src/robot/agent.lua 3110084362

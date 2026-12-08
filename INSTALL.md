@@ -229,8 +229,8 @@ south, west, east; PgUp/PgDn up and down; Q/E turn it. Drive it to each spot, fa
 Positions are the navigation map's coordinates, not F3 coordinates, so always save them with the robot there.
 While you drive a robot it does no jobs: one it was doing waits and carries on from wherever you leave the robot
 once you leave drive mode (Backspace, or another page). Esc never reaches the computer: Minecraft closes the
-screen with it, so nothing here uses it (Delete cancels an edit on page 2, Backspace a prompt or drive mode, Ctrl+Q
-leaves the editor). The numpad types digits everywhere, and in drive mode 8 / 2 / 4 / 6 move, 9 goes up, 3 down.
+screen with it, so nothing here uses it (an arrow key cancels an edit on page 2, Backspace a prompt or drive mode,
+Ctrl+Q leaves the editor). The numpad types digits everywhere, and in drive mode 8 / 2 / 4 / 6 move, 9 goes up, 3 down.
 
 **F5. Robot clicks.** Repeat F2: this time the robot does the clicks. Watch page 4 (jobs) and page 1. If the robot
 bumps into something it didn't know about, it marks it and goes around.

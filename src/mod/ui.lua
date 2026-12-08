@@ -677,13 +677,14 @@ end
 local function keyResources(code, char)
   local rows = resourceRows() or {}
   if S.edit then
-    -- cancel: Delete, or Backspace when the field is empty (Esc never arrives: Minecraft closes the screen with it)
-    if code == 1 or code == 211 or (code == 14 and S.edit.buf == "") then S.edit = nil
+    -- cancel: move off the field with an arrow key (Esc never arrives: Minecraft closes the screen with it).
+    -- Backspace and Delete both erase the last character.
+    if code == 1 or code == 200 or code == 208 or code == 203 or code == 205 then S.edit = nil
     elseif code == 28 or code == 156 then
       local ok, err = commitEdit()
       if ok then setMsg("saved " .. S.edit.name .. " " .. S.edit.field, "ok"); S.edit = nil
       else setMsg(tostring(err), "err") end
-    elseif code == 14 then S.edit.buf = S.edit.buf:sub(1, -2)
+    elseif code == 14 or code == 211 then S.edit.buf = S.edit.buf:sub(1, -2)
     elseif char and char >= 32 and char < 127 then
       local ch = string.char(char)
       if ch:match("[%d%.%%]") then S.edit.buf = S.edit.buf .. ch end
@@ -1398,7 +1399,7 @@ local PAGES = {
       end
       return "Up/Down pick a farm   Enter clear its FAULT   1-7 pages   C confirm manual click"
     end },
-  { draw = drawResources, key = keyResources, help = "Arrows move   Enter edit (number or 5%)   Del cancels an edit   C confirm click" },
+  { draw = drawResources, key = keyResources, help = "Arrows move   Enter edit (number or 5%), Enter again saves, an arrow key cancels   C confirm click" },
   { draw = drawSeeds, key = function(code) return navigate(code, 1000, "seeds", 10) end, help = "Up/Down scroll" },
   { draw = drawJobs, key = function(code) return navigate(code, 1000, "jobs", 10) end, help = "Up/Down scroll   C confirm manual click" },
   { draw = drawAlerts, key = keyAlerts, help = "Up/Down/PgUp/PgDn scroll the log" },
