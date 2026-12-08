@@ -292,6 +292,11 @@ end
 function jobs.manualPrompts()
   load()
   local out = {}
+  -- by hand only when no robot can do it: none registered, or none online (a robot that comes back takes over)
+  for _, a in ipairs(registeredRobots()) do
+    local r = robots.get(a)
+    if r and r.online then return out end
+  end
   -- a farm going two modes on (input -> output to unload) has one click job per step: say which step this is
   local chain = {}
   for _, j in ipairs(S.list) do
@@ -302,7 +307,7 @@ function jobs.manualPrompts()
   end
   for _, l in pairs(chain) do table.sort(l, function(a, b) return a.id < b.id end) end
   for _, j in ipairs(sorted()) do
-    if (j.kind == "click" or j.kind == "restart") and active(j) then
+    if (j.kind == "click" or j.kind == "restart") and active(j) and j.status ~= "running" then
       local f = farmCfg(j.farm)
       local text
       if j.kind == "click" then
@@ -328,7 +333,8 @@ end
 function jobs.confirmManual(id)
   load()
   for _, j in ipairs(S.list) do
-    if j.id == id and (j.kind == "click" or j.kind == "restart") then finish(j, true) return true end
+    -- never one a robot is doing right now: that click would happen twice
+    if j.id == id and (j.kind == "click" or j.kind == "restart") and j.status ~= "running" then finish(j, true) return true end
   end
   return false
 end
@@ -1103,6 +1109,14 @@ local function runJob(rs, job)
     local ok, err, jump = execStep(rs, job, job.steps[i], i)
     if ok == "suspend" then
       job.status = "queued"
+      save()
+      rs.cur = nil
+      rt.emit("job_changed", job.id)
+      return
+    end
+    if not ok and not job.cancel and tostring(err):match("^unknown spot") then
+      -- a spot not saved yet (nav.spot raised "spot:<name>" / the Setup page shows it): wait for it, do not fail
+      job.status, job.notBefore = "queued", now() + 30
       save()
       rs.cur = nil
       rt.emit("job_changed", job.id)
