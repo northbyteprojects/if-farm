@@ -1,4 +1,4 @@
-version 0ab0b07
+version 687206f
 config.example.lua 10819
 data/crops.lua 107833
 eeprom/main.lua 4478
