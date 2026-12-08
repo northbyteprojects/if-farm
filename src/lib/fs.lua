@@ -14,6 +14,45 @@ local function call(self, method, ...)
   return table.unpack(r, 2, r.n)
 end
 
+-- Join strings without one big table.concat. Lua 5.3's string buffer (table.concat, string.rep, gsub on long text)
+-- grows by asking the allocator directly, with no garbage collection first, so with garbage filling memory it fails
+-- with "not enough memory for buffer allocation" even when a collection would make room. Short joins (under the
+-- 8 KB buffer the stack holds) never ask; `..` collects garbage and retries. So: concat runs of short pieces, then
+-- merge the runs pairwise with `..`.
+local RUN = 4096
+function fs.join(parts)
+  local runs, cur, size = {}, {}, 0
+  local function flush()
+    if #cur == 1 then runs[#runs + 1] = cur[1] elseif #cur > 1 then runs[#runs + 1] = table.concat(cur) end
+    cur, size = {}, 0
+  end
+  for i = 1, #parts do
+    local s = parts[i]
+    if #s >= RUN then
+      flush()
+      runs[#runs + 1] = s
+    else
+      if size + #s > RUN then flush() end
+      cur[#cur + 1] = s
+      size = size + #s
+    end
+  end
+  flush()
+  local n = #runs
+  if n == 0 then return "" end
+  while n > 1 do
+    local m = 0
+    for i = 1, n, 2 do
+      m = m + 1
+      local b = runs[i + 1]
+      runs[m] = b and (runs[i] .. b) or runs[i]
+    end
+    for i = m + 1, n do runs[i] = nil end
+    n = m
+  end
+  return runs[1]
+end
+
 function F:exists(path) return call(self, "exists", path) == true end
 function F:isDirectory(path) return call(self, "isDirectory", path) == true end
 function F:size(path) return (call(self, "size", path)) end
@@ -54,7 +93,7 @@ function F:read(path)
     parts[#parts + 1] = data
   end
   call(self, "close", h)
-  return table.concat(parts)
+  return fs.join(parts)
 end
 
 local function put(self, path, data, mode)

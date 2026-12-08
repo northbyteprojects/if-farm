@@ -170,6 +170,7 @@ class LogisticsPipe(Component):
             mk_ident = m.proxy_factory(["getName", "getIdName", "getData", "hasTagCompound", "getTagCompound"], ident)
 
             def pair(t, name, *_):
+                if t[b"_bad"]: raise OCError("not enough memory")
                 if name == "getValue1": return mk_ident({"_k": b(t[b"_k"])})
                 return t[b"_n"]
 
@@ -185,10 +186,14 @@ class LogisticsPipe(Component):
                 out = []
                 _, mk_pair = self._factories()
                 tm = world.lp_tmpls
+                bad = 0
+                if getattr(world, "lp_oom_lists", 0) > 0:      # test hook: this many listings run out of memory
+                    world.lp_oom_lists -= 1
+                    bad = 1
                 for idn, tmpl, cnt in sorted(world.storage.listing(), key=lambda e: (e[1].label, e[1].key())):
                     k = world.lp_key(idn)
                     tm[k] = tmpl
-                    out.append(mk_pair({"_k": k, "_n": cnt}))
+                    out.append(mk_pair({"_k": k, "_n": cnt, "_bad": bad}))
                 return out
 
             def _ident_of(item):

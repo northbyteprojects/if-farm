@@ -395,8 +395,9 @@ local function tickFarm(name)
       elseif not failed or progressed then
         log.clear("lp:power")
       end
-      if failed and nopower then
-        return                          -- wait for power; f.sending keeps what is left to send
+      local waiting = failed and not progressed and tostring(err):find("^WAITING") ~= nil
+      if failed and (nopower or waiting) then
+        return                          -- wait for power, or for the next stock read; f.sending keeps what is left
       elseif failed then
         if not progressed then f.tries = (f.tries or 0) + 1 end
         log.warn("farms: %s: send failed: %s", name, tostring(err))

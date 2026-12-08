@@ -286,9 +286,17 @@ stock.check() -> list of problems (strings)     -- missing pipes/buses, for the 
 ```
 
 Backends implement `init(cfg)`, `poll()`, `send(itemKey, n, farm)`, `check()`. `stock_lp` lists through any cabled
-request pipe and sends through the farm's `inputPipe` (matched by router UUID among the cabled pipes). It keeps the
-item identifier objects from the last poll to pass to `makeRequest`. `stock_ae2`: see its header comment (from the
-jar research).
+request pipe and sends through the farm's `inputPipe` (matched by router UUID among the cabled pipes). A poll keeps
+the list entries (identifier objects, for `makeRequest`) only of items a send asked for in the last two minutes: every
+object OC hands back costs a small table per method, and keeping one per seed and sub-soil type ran a 2 MB computer out
+of memory. A send for an item the last poll did not keep returns `WAITING ...` and raises `stock_poll_now`, which
+wakes the stock task at once; the farm sends on its next tick (a WAITING send is not a failed try). A read that runs
+out of memory part way fails the whole poll, so the last counts stay (an entry skipped would read as none in storage).
+`stock_ae2`: see its header comment (from the jar research).
+
+Big strings are joined with `fs.join`, never one `table.concat`: Lua 5.3's string buffer asks the allocator directly
+with no garbage collection first, so with garbage filling memory it fails ("not enough memory for buffer allocation")
+where `..` would collect and retry. `fs:read`, `util.serialize`, the editor's save and update downloads use it.
 
 ## Farms (`farms` module)
 

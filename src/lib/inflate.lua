@@ -137,7 +137,7 @@ local function run(s, pos)
   until last == 1
   local parts = {}
   for i = 1, #out, 4096 do parts[#parts + 1] = string.char(table.unpack(out, i, math.min(i + 4095, #out))) end
-  return table.concat(parts)
+  return require("fs").join(parts)   -- not table.concat: see fs.join
 end
 
 function inflate.gunzip(s)

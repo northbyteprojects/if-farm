@@ -15,29 +15,17 @@ local pipes = {}            -- component address -> { addr, pipe, uuid, request 
 local dirty = true          -- a pipe component came or went since the last scan
 local lastScan = -1e9
 local preferred             -- address of the request pipe that read last time
-local items = {}            -- itemKey -> identifier object of the biggest stack, from the last poll
+local held = {}             -- itemKey -> (identifier, count) pair object from the last poll, for wanted keys only
+local wanted = {}           -- itemKey -> time a send last asked for it (kept WANT_FOR seconds)
+local WANT_FOR = 120
 local hooked = false
 
 local SEED = "cropsnh:genericSeed"
 
--- Only seeds and sub-soil blocks are ever sent, so only their identifier objects are kept between polls. Every
--- object OC hands back carries a small table per method (about 15 for an identifier), so keeping all ~400 would hold
--- several hundred KB for nothing.
-local sendable
-local function isSendable(key)
-  if key:sub(1, #SEED) == SEED then return true end
-  if not sendable then
-    sendable = {}
-    local ok, crops = pcall(require, "crops")
-    if ok and crops and crops.all then
-      for _, c in pairs(crops.all()) do
-        for _, k in ipairs(c.soil or {}) do sendable[k] = true end
-      end
-    end
-  end
-  return sendable[key] == true
-end
-
+-- A poll keeps nothing but the entries sends have asked for. Every object OC hands back carries a small table per
+-- method (about 15 for an identifier): keeping one per seed and sub-soil type (300+ with every crop stocked) held
+-- hundreds of KB, and a 2 MB computer ran out. A send for an item the last poll did not keep marks it wanted, asks
+-- for a poll at once (event "stock_poll_now") and returns "WAITING"; the farm sends on its next tick.
 -- obj.name(...) first (how OC wraps returned objects); obj.name(obj, ...) if that raises.
 local function call(obj, name, ...)
   local okIdx, f = pcall(function() return obj[name] end)
@@ -101,17 +89,31 @@ local function cropOf(tag)
   if type(c) == "string" and c ~= "" then return c end
 end
 
+-- nil, err when a call fails (out of memory, say): a key without its crop would count seeds as the wrong item
 local function keyOf(it)
-  local idName = call(it, "getIdName")
-  if not idName then return nil end
+  local idName, e1 = call(it, "getIdName")
+  if not idName then return nil, e1 end
   idName = tostring(idName)
-  local meta = call(it, "getData")
+  local meta, e2 = call(it, "getData")
+  if meta == nil and e2 then return nil, e2 end
   local key = idName .. ":" .. tostring(math.tointeger(meta) or meta or 0)
-  if idName == SEED and call(it, "hasTagCompound") then
-    local crop = cropOf(call(it, "getTagCompound"))
-    if crop then key = key .. "#" .. crop end
+  if idName == SEED then
+    local has, e3 = call(it, "hasTagCompound")
+    if has == nil and e3 then return nil, e3 end
+    if has then
+      local tag, e4 = call(it, "getTagCompound")
+      if tag == nil and e4 then return nil, e4 end
+      local crop = cropOf(tag)
+      if crop then key = key .. "#" .. crop end
+    end
   end
   return key
+end
+
+-- A failed read of one entry: out of memory means the whole list is suspect (an entry skipped would read as none in
+-- storage, and the planner would ask for seeds it has), so the poll fails and the last counts stay.
+local function fatal(err)
+  return tostring(err or ""):find("memory", 1, true) ~= nil
 end
 
 function lp.init(c)
@@ -126,51 +128,84 @@ function lp.init(c)
   end
 end
 
-function lp.poll()
-  ensure(false)
+-- Reads one request pipe's list: counts by item key, and the pair objects of wanted keys.
+-- nil, err when the list cannot be had or a read runs out of memory part way.
+local function readList(p)
+  local list, err = call(p.pipe, "getAvailableItems")
+  if type(list) ~= "table" then return nil, tostring(err or "getAvailableItems returned nothing") end
+  local now = rt.now()
+  for k, t in pairs(wanted) do if now - t > WANT_FOR then wanted[k] = nil end end
+  local counts, kept, seen, skipped, why = {}, {}, 0, 0, nil
+  for k, pair in pairs(list) do
+    list[k] = nil                            -- let each entry go as soon as it is read
+    local it, e1 = call(pair, "getValue1")
+    local n, e2 = call(pair, "getValue2")
+    local key, e3
+    if it and n then key, e3 = keyOf(it) end
+    local e = (not it and e1) or (not n and e2) or (not key and e3)
+    it = nil
+    if key then
+      n = math.tointeger(n) or n
+      counts[key] = (counts[key] or 0) + n
+      if wanted[key] and not kept[key] then kept[key] = pair end
+    elseif e and fatal(e) then
+      return nil, "reading the item list ran out of memory after " .. seen .. " entries"
+    else
+      skipped, why = skipped + 1, why or e
+    end
+    seen = seen + 1
+    if seen % 50 == 0 then rt.yield() end
+  end
+  if skipped > 0 and rt.now() - (lp.lastSkipLog or -1e9) > 300 then
+    lp.lastSkipLog = rt.now()
+    log.warn("stock_lp: %d of %d entries could not be read (%s)", skipped, seen, tostring(why))
+  end
+  return counts, nil, kept
+end
+
+local function requestPipes()
   local order = {}
   if preferred and pipes[preferred] and pipes[preferred].request then order[1] = pipes[preferred] end
   for addr, p in pairs(pipes) do
     if p.request and addr ~= preferred then order[#order + 1] = p end
   end
+  return order
+end
+
+function lp.poll()
+  ensure(false)
+  held = {}                                  -- the new list replaces it; never two lists' objects at once
+  local order = requestPipes()
   if #order == 0 then
     ensure(true)
-    for _, p in pairs(pipes) do
-      if p.request then order[#order + 1] = p end
-    end
+    order = requestPipes()
   end
   if #order == 0 then return nil, "no cabled Logistics Pipes request pipe" end
-
   local lastErr
   for _, p in ipairs(order) do
-    local list, err = call(p.pipe, "getAvailableItems")
-    if type(list) ~= "table" then
-      lastErr = tostring(err or "getAvailableItems returned nothing")
-    else
-      local counts, best, seen = {}, {}, 0
-      for _, pair in pairs(list) do
-        local it = call(pair, "getValue1")
-        local n = call(pair, "getValue2")
-        if it and n then
-          local key = keyOf(it)
-          if key then
-            n = math.tointeger(n) or n
-            counts[key] = (counts[key] or 0) + n
-            if isSendable(key) and (not best[key] or n > best[key].n) then best[key] = { obj = it, n = n } end
-          end
-        end
-        seen = seen + 1
-        if seen % 100 == 0 then rt.yield() end
-      end
-      list = nil
-      items = {}
-      for key, b in pairs(best) do items[key] = b.obj end
-      preferred = p.addr
+    local counts, err, kept = readList(p)
+    if counts then
+      held, preferred = kept, p.addr
       return counts
     end
+    lastErr = err
   end
   dirty = true
   return nil, lastErr
+end
+
+-- The identifier object for itemKey from the last poll, or nil, "WAITING ..." after asking for a poll that keeps it.
+local function find(itemKey)
+  wanted[itemKey] = rt.now()
+  local pair = held[itemKey]
+  if pair then
+    local it, err = call(pair, "getValue1")
+    if it then return it end
+    held[itemKey] = nil
+    return nil, "cannot read the item: " .. tostring(err)
+  end
+  if rt.now() - (lp.lastAsk or -1e9) > 3 then lp.lastAsk = rt.now() rt.emit("stock_poll_now") end
+  return nil, "WAITING for the next stock read to find " .. tostring(itemKey)
 end
 
 function lp.send(itemKey, n, farmName)
@@ -184,8 +219,8 @@ function lp.send(itemKey, n, farmName)
   end
   if not p then return nil, "no cabled request pipe with router UUID " .. tostring(farm.inputPipe) end
   if not hasMethod(p.pipe, "makeRequest") then return nil, "pipe at " .. farmName .. " is not a request pipe" end
-  local it = items[itemKey]
-  if not it then return nil, "item not on the network at the last poll: " .. tostring(itemKey) end
+  local it, ferr = find(itemKey)
+  if not it then return nil, ferr end
   -- a float: Lua 5.3 integers become Java Long and makeRequest only has a Double overload
   local res = table.pack(pcall(p.pipe.makeRequest, it, n * 1.0))
   if not res[1] then return nil, "makeRequest raised: " .. tostring(res[2]) end

@@ -109,7 +109,7 @@ end
 function util.serialize(value)
   local buf = {}
   ser(value, buf, {})
-  return table.concat(buf)
+  return require("fs").join(buf)   -- not table.concat: see fs.join
 end
 
 -- The environment is empty, so data cannot call anything.

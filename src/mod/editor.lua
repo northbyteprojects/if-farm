@@ -141,7 +141,9 @@ end
 
 local function doSave()
   if not E.onSave then setMsg("Nothing to save to", screen.c.err); return end
-  local text = table.concat(E.lines, "\n") .. "\n"
+  local parts = {}
+  for _, l in ipairs(E.lines) do parts[#parts + 1] = l; parts[#parts + 1] = "\n" end
+  local text = require("fs").join(parts)   -- not table.concat: see fs.join
   local ok, r1, r2 = pcall(E.onSave, text)
   if not ok then
     E.errors = { { msg = "save failed: " .. tostring(r1) } }
@@ -296,7 +298,8 @@ function editor.open(path, onSave, opts)
     local d = rt.fs:read(path)
     text = d or ""
   end
-  text = text:gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("\t", "  ")
+  -- gsub on the whole text uses the string buffer (see fs.join): only when there is something to replace
+  if text:find("[\r\t]") then text = text:gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("\t", "  ") end
   local lines = {}
   for line in (text .. "\n"):gmatch("(.-)\n") do lines[#lines + 1] = line end
   if #lines > 1 and lines[#lines] == "" then lines[#lines] = nil end

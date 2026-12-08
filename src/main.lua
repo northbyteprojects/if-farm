@@ -99,8 +99,15 @@ call(mods.seeds, "seeds", "init", cfg)
 
 local function pollSeconds() return cfg.pollSeconds or 10 end
 
+-- the stock task: every pollSeconds, or at once when a send needs an item the last read did not keep
 if mods.stock then
-  loop("stock", pollSeconds, function() timed("stock.poll", mods.stock.poll) end)
+  rt.spawn("stock", function()
+    while true do
+      local ok, err = pcall(function() timed("stock.poll", mods.stock.poll) end)
+      if not ok then log.error("stock: %s", tostring(err)) end
+      rt.waitSignal("stock_poll_now", pollSeconds())
+    end
+  end)
 end
 
 if mods.farms then

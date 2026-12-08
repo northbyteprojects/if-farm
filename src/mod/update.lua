@@ -67,7 +67,7 @@ local function http(path)
     end
   end
   pcall(h.close)
-  return table.concat(parts)
+  return require("fs").join(parts)
 end
 
 -- only the code the main computer runs; eeprom/ files are flashed by hand
