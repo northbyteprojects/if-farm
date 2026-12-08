@@ -218,6 +218,7 @@ return {
 
 ```lua
 config.load(text?) -> cfg | nil, errors          -- errors: list of { line = n|nil, msg = "..." }; text defaults to the file
+                                                 -- (checking is config_check.parse, loaded for the call, then rt.unload)
 config.get() -> current cfg (validated, with defaults filled in, resources resolved to itemKeys)
 config.save(text) -> true | nil, errors          -- validates first; writes atomically; keeps config.last-good.lua
 config.resource(itemKey) -> { min = n, stop = n, priority = n }   -- percentages already turned into counts
@@ -241,7 +242,7 @@ store.flush()
 ## Log and alerts (`log` module, also the global `log`)
 
 ```lua
-log.info(fmt, ...), log.warn(fmt, ...), log.error(fmt, ...)     -- ring buffer (500 lines) + /ifarm/log.txt (append, rotated at 64 KB)
+log.info(fmt, ...), log.warn(fmt, ...), log.error(fmt, ...)     -- ring buffer (200 lines) + /ifarm/log.txt (append, rotated at 64 KB)
 log.lines(n) -> last n lines
 log.alert(id, level, text)    -- id: stable string ("maint:M1", "seeds:cropsnh:tine"); re-raising updates it
 log.clear(id)
@@ -490,6 +491,11 @@ page edits min/stop/priority in place (arrow keys + Enter), writing through `con
 robots, spots; register a robot that said hello; "save here" sets a spot from a chosen robot's current position.
 Redraws at most once per `ui.refreshSeconds`, only the changed page.
 
+Memory: page 6 lives in `ui_setup.lua` (it gets the helpers it shares through `ui._setupCtx`), loaded when the page
+opens and dropped with `rt.unload` when it is left (with `S.setupLines`, `S.setupActs` and `S.comps`, whose closures
+would keep it alive); the editor is loaded when it opens and dropped when it closes (its event handlers are taken off);
+leaving page 2 drops the config text, its field index and the resource rows. The log ring keeps 200 lines. Crop data
+is compact (drops are item keys; `items[key]` is the name, `stacks[key]` the stack size when not 64).
 `editor.open(path, onSave)`: full-screen editor (arrows, PgUp/PgDn, Home/End, Backspace/Delete, Enter, Ctrl+S save,
 Ctrl+Q quit). `onSave(text)` returns true or the error list, which the editor shows with line numbers.
 

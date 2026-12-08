@@ -169,7 +169,15 @@ def load_crop_data(repo):
             if keys and all(isinstance(k, int) for k in keys): return [conv(v[k]) for k in sorted(keys)]
             return {k: conv(v[k]) for k in keys}
         return v
-    return conv(t)
+    data = conv(t)
+    # the file is compact (drops = item keys, items = names, stacks only when not 64): give the sim the full shape
+    stacks = data.get("stacks") or {}
+    items = data.get("items") or {}
+    data["items"] = {k: ({"name": v, "stack": stacks.get(k, 64)} if isinstance(v, str) else v) for k, v in items.items()}
+    for c in data.get("crops", {}).values():
+        c["drops"] = [({"key": d, "name": data["items"].get(d, {}).get("name", d), "stack": stacks.get(d, 64)}
+                       if isinstance(d, str) else d) for d in c.get("drops", [])]
+    return data
 
 
 def _item_from_key(key, label, stack=64):

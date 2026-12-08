@@ -104,9 +104,14 @@ local function drawEditor()
   screen.text(2, L.h, screen.pad(msg, L.w - 2), E.msgFg or c.fg, c.barbg)
 end
 
+local handlerIds = {}
+
 local function close()
   local cb = E and E.onClose
   E = nil
+  -- let go of the event handlers, so the whole module can be collected once the UI drops it (ui: rt.unload)
+  for _, id in ipairs(handlerIds) do rt.off(id) end
+  handlerIds, handlersSet = {}, false
   if cb then pcall(cb) end
 end
 
@@ -281,11 +286,8 @@ end
 local function setupHandlers()
   if handlersSet then return end
   handlersSet = true
-  rt.on("key_down", onKey)
-  rt.on("key_up", onKeyUp)
-  rt.on("clipboard", onClipboard)
-  rt.on("touch", onTouch)
-  rt.on("screen_resized", onResize)
+  handlerIds = { rt.on("key_down", onKey), rt.on("key_up", onKeyUp), rt.on("clipboard", onClipboard),
+                 rt.on("touch", onTouch), rt.on("screen_resized", onResize) }
 end
 
 -- open(path, onSave, opts): opts.text (use instead of the file), opts.errors (shown at once, cursor on the first),

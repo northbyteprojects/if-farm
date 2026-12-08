@@ -346,6 +346,11 @@ function rt.require(name)
   return res
 end
 
+-- forget a loaded module, so its code can be collected once nothing else holds it (the next require loads it again)
+function rt.unload(name)
+  if loaded[name] ~= LOADING then loaded[name] = nil end
+end
+
 -- fsObject: an fs.new(...) object; fsModule: the lib/fs module itself (so require("fs") finds it)
 function rt.install(fsObject, fsModule, root)
   rt.fs = fsObject

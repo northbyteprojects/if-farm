@@ -113,7 +113,7 @@ local function snapshotDrops(f)
   local snap = {}
   local c = f.crop and crops.get(f.crop)
   if c then
-    for _, d in ipairs(c.drops or {}) do snap[d.key] = stock.count(d.key) or 0 end
+    for _, d in ipairs(c.drops or {}) do snap[d] = stock.count(d) or 0 end
   end
   return snap
 end

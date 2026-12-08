@@ -178,7 +178,7 @@ function M.soilReserve(key)
     resvCache, resvAt = {}, t
     local isDrop = {}
     for _, c in pairs(crops.all()) do
-      for _, d in ipairs(c.drops or {}) do isDrop[d.key] = true end
+      for _, d in ipairs(c.drops or {}) do isDrop[d] = true end
     end
     local targets = M.targets()
     for id, c in pairs(crops.all()) do

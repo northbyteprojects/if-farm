@@ -1,10 +1,10 @@
--- log: ring buffer (500 lines) mirrored to /ifarm/log.txt, plus the alert list shown on the Alerts page.
+-- log: ring buffer (200 lines) mirrored to /ifarm/log.txt, plus the alert list shown on the Alerts page.
 -- Alerts survive a reboot only if main wires them to the store (log.load / log.onChange).
 local log = {}
 
 local PATH = "/ifarm/log.txt"
 local OLD = "/ifarm/log.old.txt"
-local MAX_LINES = 500
+local MAX_LINES = 200        -- kept in memory for page 5 (the file has everything)
 local MAX_BYTES = 64 * 1024
 
 local ring, head, count = {}, 0, 0

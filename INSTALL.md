@@ -16,7 +16,7 @@ two minutes at the start, to write ("flash") the if-farm chips.
 |---|---|
 | Computer Case (Tier 3) | 3 card slots, 2 memory, 2 hard disks, 1 floppy |
 | Central Processing Unit (Tier 3) | Supports 16 components (enough for about 2-3 farms; see "Growing past 3 farms"). 2 farms with transposers use about 12-13, so a Tier 2 CPU (12) is right at the edge |
-| Memory: 2 x Tier 3.5 to start | Simulated minimum: 1 x Tier 3 (768 KB) for 2-3 farms; 1 x Tier 3.5 or 2 x Tier 2.5 (1024 KB) for 10 farms. See "Trying lower tiers" |
+| Memory: 2 x Tier 2.5 (1 MB) | Tier 2.5 is the biggest stick made below EV. A full config (every product of every crop listed) held about 0.9 MB in game before the memory cuts of Dec 2026; the simulator now puts it near 700 KB at its highest. Check `min_free_kb` in `perf.log`; if memory runs short, use a Tier 2 Server in a Rack (3 memory slots, 1.5 MB, also HV). See "Trying lower tiers" |
 | Hard Disk Drive (Tier 2) | if-farm installs itself onto it: about 0.5 MB of program, plus logs (up to 0.25 MB) and, during an update, the changed files. A Tier 1 (1 MB) is too tight once the logs have grown |
 | Graphics Card (Tier 3) | |
 | Internet Card | Downloads if-farm from GitHub |
