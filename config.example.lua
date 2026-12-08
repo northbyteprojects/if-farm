@@ -140,7 +140,8 @@ return {
 
   -- What you want of each crop product. The name is the item name as the game shows it.
   --   min      keep at least this many; below it, a farm is put on a crop that makes this item
-  --   stop     once this many are in storage, stop making more (must be at least min)
+  --   stop     once this many are in storage, stop making more (must be at least min). stop = 0: never grown,
+  --            not even to fill an idle farm, and no "make more seeds" alert (an entry kept for later)
   --   priority higher numbers are looked after first when several items are low (default 50)
   -- min and stop are item counts, or a percentage of one drawer slot's capacity, such as "5%"
   -- (drawerStacksPerSlot x the item's stack size). Items not listed here are not made on purpose.

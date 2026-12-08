@@ -1,5 +1,5 @@
-version e05c0fb
-config.example.lua 10686
+version 77afaa8
+config.example.lua 10814
 data/crops.lua 107833
 eeprom/main.lua 4478
 eeprom/main.min.lua 3589
@@ -22,7 +22,7 @@ src/mod/log.lua 2716
 src/mod/maint.lua 6145
 src/mod/nav.lua 8225
 src/mod/perf.lua 14216
-src/mod/planner.lua 15574
+src/mod/planner.lua 15773
 src/mod/reset.lua 3108
 src/mod/robots.lua 11380
 src/mod/seeds.lua 6970

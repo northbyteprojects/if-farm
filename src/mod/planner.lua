@@ -96,7 +96,8 @@ function M.run()
     for _, key in ipairs(crops.dropsOf(id)) do
       local r = cfgResource(cfg, key)
       if r then
-        if not iprio or r.priority > iprio then iprio = r.priority end
+        -- idle filling only for products wanted at all: stop = 0 means "never grow" (a placeholder entry)
+        if (r.stop or 0) > 0 and (not iprio or r.priority > iprio) then iprio = r.priority end
         if (r.min or 0) > 0 then
           hasMin = true
           local n = stock.count(key) or 0
@@ -347,12 +348,12 @@ function M.run()
   local function cropFull(id)
     local counted = false
     for _, key in ipairs(crops.dropsOf(id)) do
-      if cfg.resources and cfg.resources[key] then
+      if cfg.resources and cfg.resources[key] and (config.resource(key).stop or 0) > 0 then
         counted = true
         if (stock.count(key) or 0) < config.capacity(key) then return false end
       end
     end
-    return true -- nothing configured counts as nothing to grow
+    return true -- nothing configured (or only stop = 0 entries) counts as nothing to grow
   end
 
   local cands = {}
