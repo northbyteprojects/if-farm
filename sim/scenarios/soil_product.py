@@ -1,6 +1,6 @@
 """A crop whose product is also its sub-soil (Andesite Lily: drops Andesite, grows on Andesite). Storage holds the
 blocks in one pile, so the product count leaves out the blocks kept back as sub-soil: with 362 Andesite in storage
-and an MV farm (225 blocks) the Resources page shows 137, the product is below its min of 200 and gets grown; once
+and an MV farm (225 beds, 226 blocks kept with the spare) the Resources page shows 136, the product is below its min of 200 and gets grown; once
 the farm holds its 225 blocks, nothing is reserved any more and all Andesite in storage counts."""
 import rigs
 import world as W
@@ -52,7 +52,7 @@ def run_zero():
     rig.press(m, ord("2"), 3)
     rig.run(3)
     n = stock_cell(m, "Andesite")
-    assert n == 137, "with stop 0 Andesite shows %s, expected 137 (362 less the 225 kept as sub-soil)" % n
+    assert n == 136, "with stop 0 Andesite shows %s, expected 136 (362 less the 226 kept as sub-soil)" % n
 
 
 _run_main = run

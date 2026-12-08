@@ -101,14 +101,16 @@ end
 
 -- { [cropId] = { seeds = n, soil = n } }; soil = the shared set size for the crop's block group.
 -- seeds = the largest farm's capacity plus the reserved seed (a farm is only filled when one more stays in storage),
--- so a crop with exactly a farm's worth asks for one more. Sub-soil blocks have no reserve.
+-- so a crop with exactly a farm's worth asks for one more. soil = the same number as the seed target (PLAN.md section
+-- 9), for the largest crop sharing the block: 362 for HV beds, as many blocks as seeds are kept.
 function M.targets()
   local t, groupMax = {}, {}
   for id, c in pairs(crops.all()) do
     local cap = largestCapacity(c)
-    t[id] = { seeds = cap > 0 and cap + 1 or 0, soil = 0 }
+    local want = cap > 0 and cap + 1 or 0
+    t[id] = { seeds = want, soil = 0 }
     local g = groupKey(c)
-    if g and cap > (groupMax[g] or 0) then groupMax[g] = cap end
+    if g and want > (groupMax[g] or 0) then groupMax[g] = want end
   end
   for id, c in pairs(crops.all()) do
     local g = groupKey(c)
