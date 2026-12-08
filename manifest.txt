@@ -1,5 +1,5 @@
-version e9ecbe6
-config.example.lua 10527
+version d302b4b
+config.example.lua 10686
 data/crops.lua 107833
 eeprom/main.lua 4478
 eeprom/main.min.lua 3589

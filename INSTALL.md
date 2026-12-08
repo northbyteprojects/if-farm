@@ -164,7 +164,9 @@ The screen has 7 pages: press **1-7** (or F1-F7), or touch the tab names.
 | 6 Setup | Components with their addresses, robots, spots, driving a robot, updates |
 | 7 Config | The config file in an editor: Ctrl+S saves (it's checked first; mistakes are shown by line), Ctrl+Q leaves |
 
-On the first start the config is a copy of the example, with placeholders. Fill it in:
+On the first start the config is a copy of the example, with placeholders. It sets no spots on purpose (made-up
+coordinates would send a robot off into the distance): you save them in F4. Until then a registered robot stays where
+it is. If an older config still has the example's spot numbers (x = 0..4, y = 64), delete those lines. Fill it in:
 
 **E1. Addresses.** Page 6 lists every component with its full address, and for each request pipe its **router
 UUID**. On page 7, set for each farm:

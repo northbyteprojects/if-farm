@@ -53,15 +53,17 @@ return {
   --   toolboxCharger  charger holding the shared GregTech toolboxes; slots = how many toolboxes it holds
   --   supply          chest holding screwdrivers, soft mallets and duct tape
   --   refill          the robot drops a toolbox with a missing tool here, so you can restock it
-  -- All coordinates below are placeholders. REPLACE them.
+  -- No spot is set here on purpose: a robot goes wherever a spot says, and made-up coordinates send it off into the
+  -- distance (they are navigation-map coordinates, counted from the map's centre). Save each one from the Setup page
+  -- with the robot standing there; the page writes the line into this table. What they look like:
+  --   base           = { x = 0, y = 64, z = 3 },
+  --   charger        = { x = 0, y = 64, z = 1, face = "north" },
+  --   charger2       = { x = 1, y = 64, z = 0, face = "west" },    -- a second robot: east side of the same Charger
+  --   base2          = { x = 1, y = 64, z = 3 },
+  --   toolboxCharger = { x = 2, y = 64, z = 1, face = "north", slots = 4 },
+  --   supply         = { x = 3, y = 64, z = 1, face = "north" },
+  --   refill         = { x = 4, y = 64, z = 1, face = "north" },
   spots = {
-    base           = { x = 0, y = 64, z = 3 },
-    charger        = { x = 0, y = 64, z = 1, face = "north" },
-    -- charger2    = { x = 1, y = 64, z = 0, face = "west" },    -- a second robot: east side of the same Charger
-    -- base2       = { x = 1, y = 64, z = 3 },
-    toolboxCharger = { x = 2, y = 64, z = 1, face = "north", slots = 4 },
-    supply         = { x = 3, y = 64, z = 1, face = "north" },
-    refill         = { x = 4, y = 64, z = 1, face = "north" },
     -- Where a robot stands to click one farm's controller or one group's maintenance hatch can be set here too,
     -- instead of in the farm / group (a name given here wins). The face is required:
     -- ["click:F1"] = { x = 10, y = 64, z = 5, face = "south" },
@@ -86,8 +88,8 @@ return {
       name = "F1",                  -- any short name you like; used on the screen and in the other sections
       tier = 3,                     -- seed bed tier of this farm: 1 = LV, 2 = MV, 3 = HV, 4 = EV, 5 = IV ... (1 to 9).
                                     -- Sets how many seeds fit: MV 225, HV 361, EV 529, IV 729. All beds and upgrades must match.
-      click = { x = 10, y = 64, z = 5, face = "south" },   -- REPLACE. Where a robot stands to click the controller, and the
-                                    -- direction it faces (toward the controller front). Or leave it out and use spots["click:F1"]
+      -- click = { x = 10, y = 64, z = 5, face = "south" },  -- where a robot stands to click the controller, facing its
+                                    -- front. Better: leave it out and save spots["click:F1"] from the Setup page
       maint = "M1",                 -- the maintenance group this farm belongs to (see maintGroups); leave out if none
       inputPipe = "00000000-0000-0000-0000-000000000001",  -- REPLACE. Logistics Pipes only: the router UUID of the request
                                     -- pipe that touches this farm's input bus
@@ -105,7 +107,6 @@ return {
     {
       name = "F2",
       tier = 3,
-      click = { x = 14, y = 64, z = 5, face = "south" },                -- REPLACE
       maint = "M2",
       inputPipe = "00000000-0000-0000-0000-000000000002",               -- REPLACE
       offColour = "yellow",
@@ -119,15 +120,15 @@ return {
   maintGroups = {
     M1 = {
       farms = { "F1" },                                                -- the farm whose cover sends this signal
-      spot = { x = 12, y = 64, z = 5, face = "south" },                -- REPLACE. Where the robot stands to click the hatch
-                                                                       -- (or leave it out and use spots["maint:M1"])
+      -- spot = { x = 12, y = 64, z = 5, face = "south" },             -- where the robot stands to click the hatch.
+                                                                       -- Better: leave it out, save spots["maint:M1"]
       colour = "white",                                                -- colour of the "needs maintenance" signal. Must differ
                                                                        -- from every other colour used above and below
       -- side = "back",                                                -- INSTEAD of colour: a plain redstone side (see offSide above)
     },
     M2 = {
       farms = { "F2" },
-      spot = { x = 12, y = 64, z = 5, face = "south" },                -- REPLACE. F2 shares F1's hatch here: the same spot
+      -- F2 shares F1's hatch here: save spots["maint:M2"] at the same place as spots["maint:M1"]
       colour = "lime",
     },
   },
