@@ -68,7 +68,7 @@ end
 -- it ("5%" for a min or stop). Edits still read the file itself.
 local cfgText, rawFields
 local function cachedConfigText()
-  if not cfgText then cfgText, rawFields = readConfigText() or false, {} end
+  if not cfgText then cfgText, rawFields = readConfigText() or false, nil end
   return cfgText or nil
 end
 
@@ -184,6 +184,28 @@ local function resourceRegion(text, name)
   local eo, ec = findTable(text, ro + 1, rc, nameKey(name))
   if not eo then return nil, "resource " .. name .. " not found in the config text" end
   return eo, ec
+end
+
+-- Every resource entry's raw field text, read in one pass over the resources table: name -> { min = "5%", ... }.
+-- The Resources page uses it for drawing (a lookup per row and field rescanned the whole file: with ~200 entries
+-- that took OpenComputers past its "too long without yielding" limit).
+local function resourceIndex(text)
+  local idx = {}
+  local ro, rc = findTable(text, 1, #text, idKey("resources"))
+  if not ro then return idx end
+  local body = text:sub(ro + 1, rc - 1)
+  for line in body:gmatch("[^\n]+") do
+    local code = line:gsub("%-%-.*$", "")
+    local name, inner = code:match('^%s*%[%s*"(.-)"%s*%]%s*=%s*(%b{})')
+    if not name then name, inner = code:match("^%s*%[%s*'(.-)'%s*%]%s*=%s*(%b{})") end
+    if not name then name, inner = code:match("^%s*([%a_][%w_]*)%s*=%s*(%b{})") end
+    if name then
+      name = name:gsub("\\(.)", "%1")
+      local e = inner:sub(2, -2)
+      idx[name] = { min = bodyGet(e, "min"), stop = bodyGet(e, "stop"), priority = bodyGet(e, "priority") }
+    end
+  end
+  return idx
 end
 
 local function getResourceField(text, name, field)
@@ -535,19 +557,45 @@ end
 
 ------------------------------------------------------------------ page 2: resources
 
+-- The Resources page's rows, built in a task a few at a time (a long list must not hold the computer past
+-- OpenComputers' "too long without yielding" limit) and kept until the stock or the config changes. While a build
+-- runs the page shows how far it is. rows = nil before the first build is done.
+local resCache = { rows = nil, building = false, done = 0, total = 0, stale = true }
+
+local function buildResourceRows()
+  if resCache.building then return end
+  resCache.building, resCache.stale = true, false
+  rt.spawn("ui-resources", function()
+    local ok, err = pcall(function()
+      local c = cfg()
+      local keys = {}
+      for key in pairs(list(c and c.resources)) do keys[#keys + 1] = key end
+      resCache.total, resCache.done = #keys, 0
+      local rows = {}
+      for i, key in ipairs(keys) do
+        local spec = c.resources[key]
+        local okr, res = call("config", "resource", key)
+        res = (okr and type(res) == "table") and res or {}
+        rows[#rows + 1] = { key = key, name = itemName(key), stock = stockCount(key), min = res.min or spec.min,
+          stop = res.stop or spec.stop, prio = res.priority or spec.priority }
+        resCache.done = i
+        if i % 25 == 0 then
+          if not resCache.rows and S.page == 2 then rt.idle("ui", draw) end
+          rt.yield()
+        end
+      end
+      table.sort(rows, function(a, b) return a.name < b.name end)
+      resCache.rows = rows
+    end)
+    resCache.building = false
+    if not ok then log.error("ui: resource rows: %s", tostring(err)) end
+    if S.page == 2 then rt.idle("ui", draw) end
+  end)
+end
+
 local function resourceRows()
-  local c = cfg()
-  if not c then return nil end
-  local rows = {}
-  for key, spec in pairs(list(c.resources)) do
-    local name = itemName(key)
-    local okr, res = call("config", "resource", key)
-    res = (okr and type(res) == "table") and res or {}
-    rows[#rows + 1] = { key = key, name = name, stock = stockCount(key), min = res.min or spec.min,
-      stop = res.stop or spec.stop, prio = res.priority or spec.priority }
-  end
-  table.sort(rows, function(a, b) return a.name < b.name end)
-  return rows
+  if resCache.stale and cfg() then buildResourceRows() end
+  return resCache.rows
 end
 
 local FIELDS = { "min", "stop", "priority" }
@@ -555,7 +603,12 @@ local FIELDS = { "min", "stop", "priority" }
 local function drawResources(y0, y1, w)
   local c = screen.c
   local rows = resourceRows()
-  if not rows then screen.text(2, y0, "config: n/a", c.warn); return end
+  if not rows then
+    if not cfg() then screen.text(2, y0, "config: n/a", c.warn); return end
+    local pct = resCache.total > 0 and math.floor(resCache.done * 100 / resCache.total) or 0
+    screen.text(2, y0, string.format("Loading resources ... %d%%  (%d of %d)", pct, resCache.done, resCache.total), c.dim)
+    return
+  end
   if #rows == 0 then screen.text(2, y0, "no resources in the config", c.dim); return end
   local text = cachedConfigText()
   local tr = {}
@@ -565,10 +618,9 @@ local function drawResources(y0, y1, w)
   S.sel.rescol = math.max(1, math.min(S.sel.rescol or 1, 3))
   for i, r in ipairs(rows) do
     local function raw(field, resolved)
-      local ck = r.name .. "\0" .. field
-      local rv = rawFields[ck]
-      if rv == nil then rv = text and getResourceField(text, r.name, field) or false rawFields[ck] = rv end
-      rv = rv or nil
+      if not rawFields then rawFields = text and resourceIndex(text) or {} end
+      local e = rawFields[r.name]
+      local rv = e and e[field]
       if rv and rv:find("%", 1, true) then return (rv:gsub("[\"']", "")) .. "=" .. fmtCount(resolved) end
       return fmtCount(resolved)
     end
@@ -1471,7 +1523,8 @@ function ui.start(opts)
   rt.on("key_up", onKeyUp)
   rt.on("touch", onTouch)
   rt.on("screen_resized", function() screen.refresh(); screen.clear(); draw() end)
-  rt.on("config_reloaded", function() S.version = nil; cfgText = nil; draw() end)
+  rt.on("config_reloaded", function() S.version = nil; cfgText = nil; resCache.stale = true; draw() end)
+  rt.on("stock_updated", function() resCache.stale = true end)    -- rebuilt in the background, shown when done
   local refresh = 1
   local c = cfg()
   if c and c.ui and tonumber(c.ui.refreshSeconds) then refresh = tonumber(c.ui.refreshSeconds) end
