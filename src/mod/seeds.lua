@@ -138,14 +138,18 @@ local function heldSoil(c)
   return n
 end
 
--- priority of a crop for alert order: highest priority among its configured resources
+-- priority of a crop for alert order: highest priority among its configured resources that are wanted at all
+-- (stop above 0). nil: no such resource, so no "make more seeds" alert (a min = 0, stop = 0 entry is a placeholder)
 local function cropPriority(id)
   local cfg = config.get()
   local best = nil
   for _, key in ipairs(crops.dropsOf(id)) do
     if cfg.resources and cfg.resources[key] then
-      local p = config.resource(key).priority or 0
-      if not best or p > best then best = p end
+      local r = config.resource(key)
+      if (tonumber(r.stop) or 0) > 0 then
+        local p = r.priority or 0
+        if not best or p > best then best = p end
+      end
     end
   end
   return best

@@ -17,7 +17,7 @@ two minutes at the start, to write ("flash") the if-farm chips.
 | Computer Case (Tier 3) | 3 card slots, 2 memory, 2 hard disks, 1 floppy |
 | Central Processing Unit (Tier 3) | Supports 16 components (enough for about 2-3 farms; see "Growing past 3 farms"). 2 farms with transposers use about 12-13, so a Tier 2 CPU (12) is right at the edge |
 | Memory: 2 x Tier 3.5 to start | Simulated minimum: 1 x Tier 3 (768 KB) for 2-3 farms; 1 x Tier 3.5 or 2 x Tier 2.5 (1024 KB) for 10 farms. See "Trying lower tiers" |
-| Hard Disk Drive (Tier 1) | if-farm installs itself onto it (about 0.5 MB used with 10 farms) |
+| Hard Disk Drive (Tier 2) | if-farm installs itself onto it: about 0.5 MB of program, plus logs (up to 0.25 MB) and, during an update, the changed files. A Tier 1 (1 MB) is too tight once the logs have grown |
 | Graphics Card (Tier 3) | |
 | Internet Card | Downloads if-farm from GitHub |
 | Wireless Network Card (Tier 2) | Talks to the robots (range 400 blocks) |
@@ -313,7 +313,7 @@ a starting point; the in-game perf log is what counts.
 |---|---|---|
 | Main computer memory | 1 x Tier 3 (768 KB) passes with ~140 KB free; 2 x Tier 2 the same | 1 x Tier 3.5 or 2 x Tier 2.5 (1024 KB); 768 KB runs out |
 | CPU | Tier 3 (about 12-13 components) | 29 components: a Tier 3 server with component buses, or share transposers |
-| Hard disk | Tier 1 | Tier 1 |
+| Hard disk | Tier 2 (a Tier 1 holds the program but leaves little room for logs and updates) | Tier 2 |
 | Graphics card + screen | Tier 2 or 3 | Tier 2 or 3 |
 | Robot memory | 1 x Tier 1 | 1 x Tier 1 |
 

@@ -55,6 +55,8 @@ end
 
 -- 2. config; first boot copies the example
 local fs = rt.fs
+-- a failed update leaves its half-fetched copy in /ifarm/new: it only takes room (an update starts it afresh)
+if fs:exists("/ifarm/new") then pcall(function() fs:remove("/ifarm/new") end) log.info("main: removed a failed update's /ifarm/new") end
 if not fs:exists("/ifarm/config.lua") and fs:exists("/ifarm/config.example.lua") then
   local text = fs:read("/ifarm/config.example.lua")
   if text then fs:write("/ifarm/config.lua", text) log.info("main: copied config.example.lua to config.lua") end

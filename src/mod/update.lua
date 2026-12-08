@@ -1,6 +1,33 @@
--- update: pulls new code from GitHub using manifest.txt (first line "version <id>", then "<path> <bytes>" lines).
+-- update: pulls new code from GitHub using manifest.txt (first line "version <id>", then "<path> <bytes>" lines) and,
+-- when there, manifest.sums ("<path> <adler32>"): only files that differ from the installed ones are fetched.
 -- Both functions wait on the network, so call them inside a task.
 local update = {}
+
+local MARGIN = 24 * 1024     -- bytes kept free besides the files fetched (logs and the state go on being written)
+
+-- Adler-32, as zlib computes it (tools/manifest.py writes manifest.sums with zlib.adler32)
+local function adler(s)
+  local a, b = 1, 0
+  for i = 1, #s, 4096 do
+    local chunk = { s:byte(i, math.min(i + 4095, #s)) }
+    for j = 1, #chunk do
+      a = (a + chunk[j]) % 65521
+      b = (b + a) % 65521
+    end
+    if i % 65536 == 1 and rt and rt.yield and coroutine.isyieldable() then rt.yield() end
+  end
+  return b * 65536 + a
+end
+update._adler = adler
+
+local function freeBytes()
+  local addr = rt.fs and rt.fs.address
+  if not addr then return nil end
+  local ok1, total = pcall(component.invoke, addr, "spaceTotal")
+  local ok2, used = pcall(component.invoke, addr, "spaceUsed")
+  if not (ok1 and ok2) or type(total) ~= "number" or type(used) ~= "number" or total == math.huge then return nil end
+  return total - used
+end
 
 local BASE = "https://raw.githubusercontent.com/northbyteprojects/if-farm/main/"
 local ROOT = "/ifarm/"
@@ -89,14 +116,45 @@ function update.install()
   if not version or #files == 0 then return nil, "manifest is empty" end
   local fs = rt.fs
   fs:remove(ROOT .. "new")
+  -- only the files that differ from what is installed (all of them when manifest.sums is missing)
+  local sums = {}
+  local st = http("manifest.sums")
+  if st then
+    for line in st:gmatch("[^\r\n]+") do
+      local p, a = line:match("^(%S+)%s+(%d+)$")
+      if p then sums[p] = tonumber(a) end
+    end
+  end
+  local todo, need = {}, 0
   for _, f in ipairs(files) do
+    local same = false
+    if sums[f.path] and fs:size(ROOT .. f.path) == f.bytes then
+      local cur = fs:read(ROOT .. f.path)
+      same = cur ~= nil and #cur == f.bytes and adler(cur) == sums[f.path]
+    end
+    if not same then todo[#todo + 1] = f need = need + f.bytes end
+  end
+  log.info("update: %d of %d files changed (%d KB)", #todo, #files, need // 1024)
+  -- room for them on this disk: the old logs go first; then give up before anything is written
+  local free = freeBytes()
+  if free and free < need + MARGIN then
+    for _, old in ipairs({ "log.old.txt", "perf.old.log" }) do pcall(function() fs:remove(ROOT .. old) end) end
+    free = freeBytes()
+    if free and free < need + MARGIN then
+      return nil, string.format("not enough disk space: the update needs %d KB, %d KB are free (a Tier 2 hard disk "
+        .. "has room for updates)", (need + MARGIN) // 1024, free // 1024)
+    end
+  end
+  local function abort(msg) pcall(function() fs:remove(ROOT .. "new") end) return nil, msg end
+  for _, f in ipairs(todo) do
     local data, e = http(f.path)
-    if not data then return nil, f.path .. ": " .. tostring(e) end
-    if #data ~= f.bytes then return nil, f.path .. ": got " .. #data .. " bytes, expected " .. f.bytes end
+    if not data then return abort(f.path .. ": " .. tostring(e)) end
+    if #data ~= f.bytes then return abort(f.path .. ": got " .. #data .. " bytes, expected " .. f.bytes) end
     local ok, we = fs:write(ROOT .. "new/" .. f.path, data)
-    if not ok then return nil, f.path .. ": " .. tostring(we) end
+    if not ok then return abort(f.path .. ": " .. tostring(we)) end
     log.info("update: got %s", f.path)
   end
+  files = todo
   for _, f in ipairs(files) do
     local ok, e = fs:rename(ROOT .. "new/" .. f.path, ROOT .. f.path)
     if not ok then
@@ -105,7 +163,7 @@ function update.install()
       if not ok then
         local data = fs:read(ROOT .. "new/" .. f.path)
         ok, e = fs:write(ROOT .. f.path, data or "")
-        if not ok then return nil, f.path .. ": " .. tostring(e) end
+        if not ok then return abort(f.path .. ": " .. tostring(e)) end
       end
     end
   end
