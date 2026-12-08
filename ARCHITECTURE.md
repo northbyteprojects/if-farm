@@ -533,6 +533,11 @@ scenario in `sim/scenarios/` and prints PASS/FAIL per scenario.
   (priority 0.2) for a missing screwdriver or soft mallet.
 - **Walls learned on a trip** do not count toward giving up (`MAX_LEARN` 60): only a failed move into a cell the map
   already had as a wall does (`MAX_REPLAN` 5).
+- **Products that are also sub-soils** (Andesite, Diorite, Granite, Sand, Soul Sand: each lily drops its own sub-soil;
+  Withereed's and Zomplant's skulls are the Essence Berry's): one item, one pile in storage. `seeds.soilReserve(key)`
+  keeps back what the sub-soil target of each wanted crop using it still needs (target minus blocks in farms, minus
+  the other accepted blocks in storage); `seeds.productCount(key)` is the rest, and the planner and the Resources
+  page use it for min / stop / full.
 - **Extra functions** beyond the contract (`farms.clearFault`, `robots.rebootAll`, `robots.unregistered`,
   `config.crop`, ...) are documented in each module's header.
 

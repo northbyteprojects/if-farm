@@ -162,6 +162,51 @@ local function catalystText(c)
   return " (catalyst: " .. cat .. ")"
 end
 
+-- Blocks that are a crop's product and also a sub-soil (Andesite Lily drops Andesite and grows on it; Withereed's
+-- skulls are the Essence Berry's sub-soil). They are one item, so storage holds them in one pile and every count
+-- sees both. The sub-soil comes first: of such a block, enough stays reserved to make up the sub-soil target of each
+-- wanted crop using it (target minus blocks already in farms, minus the other accepted blocks in storage); only the
+-- rest counts as product (productCount). Cached for 2 s (the planner asks once per resource).
+local resvCache, resvAt = nil, -1e9
+
+function M.soilReserve(key)
+  local t = computer.uptime()
+  if not resvCache or t - resvAt > 2 then
+    resvCache, resvAt = {}, t
+    local isDrop = {}
+    for _, c in pairs(crops.all()) do
+      for _, d in ipairs(c.drops or {}) do isDrop[d.key] = true end
+    end
+    local targets = M.targets()
+    for id, c in pairs(crops.all()) do
+      if c.soil and cropPriority(id) then
+        local hasDrop = false
+        for _, k in ipairs(c.soil) do if isDrop[k] then hasDrop = true end end
+        if hasDrop then
+          local need = math.max(0, (targets[id] and targets[id].soil or 0) - heldSoil(c))
+          local total = 0
+          for _, k in ipairs(c.soil) do total = total + (stock.count(k) or 0) end
+          for _, k in ipairs(c.soil) do
+            if isDrop[k] then
+              local mine = stock.count(k) or 0
+              local r = math.min(mine, math.max(0, need - (total - mine)))
+              if r > (resvCache[k] or 0) then resvCache[k] = r end
+            end
+          end
+        end
+      end
+    end
+  end
+  return resvCache[key] or 0
+end
+
+-- stock of a product, without the blocks kept back as sub-soil (soilReserve); nil when the stock is unknown
+function M.productCount(key)
+  local n = stock.count(key)
+  if n == nil then return nil end
+  return math.max(0, n - M.soilReserve(key))
+end
+
 function M.refreshAlerts()
   local targets = M.targets()
   local plan = store.get("plan") or {}

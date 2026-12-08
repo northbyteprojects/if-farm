@@ -78,7 +78,7 @@ function M.run()
   local needed = plan.needed
   for key in pairs(cfg.resources or {}) do
     local r = config.resource(key)
-    local c = stock.count(key) or 0
+    local c = seeds.productCount(key) or 0      -- without the blocks kept back as sub-soil
     if (r.min or 0) > 0 then
       if c < r.min then needed[key] = true
       elseif c >= r.stop then needed[key] = nil end
@@ -100,7 +100,7 @@ function M.run()
         if (r.stop or 0) > 0 and (not iprio or r.priority > iprio) then iprio = r.priority end
         if (r.min or 0) > 0 then
           hasMin = true
-          local n = stock.count(key) or 0
+          local n = seeds.productCount(key) or 0
           if not fallback or r.priority > fallback then fallback = r.priority end
           if n < r.stop then allStop = false end
           if needed[key] then
@@ -350,7 +350,7 @@ function M.run()
     for _, key in ipairs(crops.dropsOf(id)) do
       if cfg.resources and cfg.resources[key] and (config.resource(key).stop or 0) > 0 then
         counted = true
-        if (stock.count(key) or 0) < config.capacity(key) then return false end
+        if (seeds.productCount(key) or 0) < config.capacity(key) then return false end
       end
     end
     return true -- nothing configured (or only stop = 0 entries) counts as nothing to grow

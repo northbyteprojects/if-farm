@@ -576,7 +576,9 @@ local function buildResourceRows()
         local spec = c.resources[key]
         local okr, res = call("config", "resource", key)
         res = (okr and type(res) == "table") and res or {}
-        rows[#rows + 1] = { key = key, name = itemName(key), stock = stockCount(key), min = res.min or spec.min,
+        local okp, pc = call("seeds", "productCount", key)      -- without blocks kept back as sub-soil
+        local st = (okp and type(pc) == "number") and pc or stockCount(key)
+        rows[#rows + 1] = { key = key, name = itemName(key), stock = st, min = res.min or spec.min,
           stop = res.stop or spec.stop, prio = res.priority or spec.priority }
         resCache.done = i
         if i % 25 == 0 then
