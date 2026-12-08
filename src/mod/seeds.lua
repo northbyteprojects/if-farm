@@ -165,8 +165,9 @@ end
 -- Blocks that are a crop's product and also a sub-soil (Andesite Lily drops Andesite and grows on it; Withereed's
 -- skulls are the Essence Berry's sub-soil). They are one item, so storage holds them in one pile and every count
 -- sees both. The sub-soil comes first: of such a block, enough stays reserved to make up the sub-soil target of each
--- wanted crop using it (target minus blocks already in farms, minus the other accepted blocks in storage); only the
--- rest counts as product (productCount). Cached for 2 s (the planner asks once per resource).
+-- crop using it whose seeds you have (in storage or in a farm), whether or not it is grown now (target minus blocks
+-- already in farms, minus the other accepted blocks in storage); only the rest counts as product (productCount).
+-- Cached for 2 s (the planner asks once per resource).
 local resvCache, resvAt = nil, -1e9
 
 function M.soilReserve(key)
@@ -179,7 +180,7 @@ function M.soilReserve(key)
     end
     local targets = M.targets()
     for id, c in pairs(crops.all()) do
-      if c.soil and cropPriority(id) then
+      if c.soil and ((stock.count(c.seed) or 0) > 0 or heldSeeds(id) > 0) then
         local hasDrop = false
         for _, k in ipairs(c.soil) do if isDrop[k] then hasDrop = true end end
         if hasDrop then

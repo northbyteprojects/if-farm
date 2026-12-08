@@ -36,3 +36,28 @@ def run():
     assert sent >= 200, "only %d Andesite sent as sub-soil" % sent
     rig.assert_no_crash()
     rig.warn("Andesite shown %d before loading; %d sent as sub-soil" % (n, sent))
+
+
+def run_zero():
+    """With the product at stop = 0 (not grown) the blocks are still kept back as sub-soil: the seeds are there."""
+    crops = [("cropsnh:andesiteLily", "Andesite Lily", "Botania:stone:0", "Andesite")]
+    r = rigs.base_rig(farms=1, robots=0, tier=2, crops=crops, seeds=300, start_main=False,
+                      resources='["Andesite"] = { min = 0, stop = 0, priority = 50 },')
+    rig, m, w = r.rig, r.main, r.rig.world
+    andesite = W.Item("Botania:stone", 0, "Andesite")
+    w.add_crop("cropsnh:andesiteLily", "Andesite Lily", [(andesite, 0.2)], soil=[andesite])
+    w.storage.add(andesite, 362)
+    m.start()
+    rig.wait_text(m, "Overview", timeout=60)
+    rig.press(m, ord("2"), 3)
+    rig.run(3)
+    n = stock_cell(m, "Andesite")
+    assert n == 137, "with stop 0 Andesite shows %s, expected 137 (362 less the 225 kept as sub-soil)" % n
+
+
+_run_main = run
+
+
+def run():
+    _run_main()
+    run_zero()

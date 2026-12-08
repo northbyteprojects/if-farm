@@ -24,7 +24,7 @@ src/mod/perf.lua 3483592235
 src/mod/planner.lua 3152158792
 src/mod/reset.lua 3575450622
 src/mod/robots.lua 1129326666
-src/mod/seeds.lua 2531844930
+src/mod/seeds.lua 3495823041
 src/mod/stock.lua 2114551713
 src/mod/stock_ae2.lua 917228693
 src/mod/stock_lp.lua 669315053
