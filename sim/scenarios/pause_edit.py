@@ -1,4 +1,5 @@
-"""Editing a value on page 2 starts with an empty field (the old value is kept if you leave it with an arrow key or
+"""Editing a value on page 2 starts with an empty field; a min above the stop raises the stop (a stop below the
+min lowers the min) instead of being refused (the old value is kept if you leave it with an arrow key or
 press Enter without typing), and P pauses the planner: while the header shows PAUSED nothing is loaded even though a
 product just went below its min; P again and the farm is loaded."""
 import rigs
@@ -37,7 +38,15 @@ def run():
     key(m, 28, 13); typ(m, "55"); key(m, 208)             # typed, then an arrow key: unchanged
     rig.run(2)
     assert m.hdd.get_text("/ifarm/config.lua") == cfg0, "the config changed although nothing was saved"
-    key(m, 205)                                           # stop column first (stop must be at least min)
+    key(m, 28, 13); typ(m, "100"); key(m, 28, 13)         # min = 100, above the stop of 0: the stop follows
+    rig.run(3)
+    cfg = m.hdd.get_text("/ifarm/config.lua")
+    assert "min = 100" in cfg and "stop = 100" in cfg, cfg[cfg.find("resources"):cfg.find("resources") + 200]
+    key(m, 205)                                           # stop column
+    key(m, 28, 13); typ(m, "40"); key(m, 28, 13)          # stop = 40, below the min: the min follows
+    rig.run(3)
+    cfg = m.hdd.get_text("/ifarm/config.lua")
+    assert "min = 40" in cfg and "stop = 40" in cfg, cfg[cfg.find("resources"):cfg.find("resources") + 200]
     key(m, 28, 13); typ(m, "400"); key(m, 28, 13)         # stop = 400
     rig.run(3)
     key(m, 203)                                           # back to the min column

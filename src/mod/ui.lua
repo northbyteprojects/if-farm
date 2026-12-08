@@ -676,7 +676,38 @@ local function commitEdit()
   elseif buf:match("^%d+%.?%d*%%$") then lit = '"' .. buf .. '"'
   elseif tonumber(buf) then lit = tostring(math.floor(tonumber(buf)))
   else return nil, "type a number or a percentage like 5%" end
-  return editConfig(function(text) return setResourceField(text, e.name, e.field, lit) end)
+  -- stop must be at least min: a min above the stop raises the stop to it, a stop below the min lowers the min
+  -- (written the same way, so "5%" stays a percentage); both are saved together
+  local function amount(v)
+    if not v then return nil end
+    local pct = v:match("^%s*[\"']?(%d+%.?%d*)%%[\"']?%s*$")
+    if pct then
+      local ok, cap = call("config", "capacity", e.key)
+      return (ok and tonumber(cap) or 0) * tonumber(pct) / 100
+    end
+    return tonumber(v)
+  end
+  e.adjusted = nil
+  local ok, err = editConfig(function(text)
+    local nt, err2 = setResourceField(text, e.name, e.field, lit)
+    if not nt then return nil, err2 end
+    if e.field == "min" or e.field == "stop" then
+      local other = e.field == "min" and "stop" or "min"
+      local ov = getResourceField(nt, e.name, other)
+      local new = amount(lit)
+      local cur = amount(ov)
+      if e.field == "min" and cur == nil then local okc, cap = call("config", "capacity", e.key) cur = okc and cap or nil end
+      if e.field == "min" and new and cur and new > cur then
+        nt = setResourceField(nt, e.name, "stop", lit) or nt
+        e.adjusted = "stop raised to " .. buf
+      elseif e.field == "stop" and new and cur and new < cur then
+        nt = setResourceField(nt, e.name, "min", lit) or nt
+        e.adjusted = "min lowered to " .. buf
+      end
+    end
+    return nt
+  end)
+  return ok, err
 end
 
 local function keyResources(code, char)
@@ -692,7 +723,9 @@ local function keyResources(code, char)
       S.edit = nil
     elseif code == 28 or code == 156 then
       local ok, err = commitEdit()
-      if ok then setMsg("saved " .. S.edit.name .. " " .. S.edit.field, "ok"); S.edit = nil
+      if ok then
+        setMsg("saved " .. S.edit.name .. " " .. S.edit.field .. (S.edit.adjusted and (" (" .. S.edit.adjusted .. ")") or ""), "ok")
+        S.edit = nil
       else setMsg(tostring(err), "err") end
     elseif code == 14 or code == 211 then S.edit.buf = S.edit.buf:sub(1, -2)
     elseif char and char >= 32 and char < 127 then
@@ -711,7 +744,7 @@ local function keyResources(code, char)
       local text = readConfigText()
       local cur = text and getResourceField(text, r.name, field) or ""
       -- the field starts empty; an arrow key, or Enter on an empty field, keeps the old value
-      S.edit = { name = r.name, field = field, buf = "", was = (cur:gsub("[\"']", "")) }
+      S.edit = { name = r.name, key = r.key, field = field, buf = "", was = (cur:gsub("[\"']", "")) }
       setMsg(string.format("%s %s: type the new value (was %s). Enter saves, an arrow key keeps it", r.name, field,
         S.edit.was ~= "" and S.edit.was or "not set"), "warn", 30)
     end
