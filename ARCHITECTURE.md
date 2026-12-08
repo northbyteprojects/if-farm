@@ -430,7 +430,9 @@ nav.isSpotCell(cell) -> bool              -- a configured spot's cell (never lea
 ```
 
 The map lives in `store.nav = { blocked = { ["x,y,z"] = true }, flown = { ["x,y,z"] = true } }`. Unknown cells count
-as free; a failed step marks the cell and the route is planned again (up to 5 times, then the job fails with an
+as free; routes fly high: every step costs `HEIGHT_EPS` (5e-6) per block below the search box's top, far too little
+to make a route longer or leave a corridor, so among otherwise equal routes the climbs come first and the descents
+last, and a robot never climbs only to come down again. A failed step marks the cell and the route is planned again (up to 5 times, then the job fails with an
 alert). Flight height is handled the same way: a refused upward move marks that cell.
 
 **Traffic (in `jobs`).** To OpenComputers a robot is a block: a move into one fails as "solid". Each robot's runner

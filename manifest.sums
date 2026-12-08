@@ -19,7 +19,7 @@ src/mod/farms.lua 3240425872
 src/mod/jobs.lua 3812094113
 src/mod/log.lua 3247522262
 src/mod/maint.lua 324707376
-src/mod/nav.lua 1940504402
+src/mod/nav.lua 2097309111
 src/mod/perf.lua 3483592235
 src/mod/planner.lua 1148214955
 src/mod/reset.lua 3575450622

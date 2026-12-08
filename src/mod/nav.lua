@@ -11,6 +11,11 @@ local YIELD_EVERY = 500
 local MARGIN = 16            -- the search box: from/to bounding box plus this many cells on every side
 local FLOWN_COST = 0.8       -- a cell a robot already flew through is cheaper, so routes settle into corridors
 local FLOWN_CAP = 20000      -- forget the flown set past this size (it is only a preference)
+-- Fly high: each step costs a tiny bit more the lower its cell (HEIGHT_EPS per block below the search box's top).
+-- Summed over a whole route it stays far below 0.2, the smallest difference in cost between routes of different
+-- length or corridor use, so it only chooses among routes that are otherwise equal: climbs come first, descents last,
+-- and a robot never goes up only to come down again later (that would be two more steps).
+local HEIGHT_EPS = 5e-6
 
 local cfg, map
 local floor, abs = math.floor, math.abs
@@ -221,7 +226,7 @@ local function routeImpl(from, to, avoid)
         if x >= lox and x <= hix and y >= loy and y <= hiy and z >= loz and z <= hiz then
           local k = key(x, y, z)
           if not closed[k] and (k == goalKey or not (blocked[k] or (avoid and avoid[k]))) then
-            local g = n.g + (flown[k] and FLOWN_COST or 1)
+            local g = n.g + (flown[k] and FLOWN_COST or 1) + HEIGHT_EPS * (hiy - y)
             if not best[k] or g < best[k] then
               best[k] = g
               push(heap, { x = x, y = y, z = z, g = g, parent = n,
